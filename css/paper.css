@@ -9,6 +9,7 @@
   --ink-soft: #6b6458;
   --pen-blue: #2f4fa8;
   --pen-red: #cf3a2e;
+  --pen-green: #2f8f52;
   --hl-yellow: rgba(255, 224, 60, 0.62);
   --hl-pink: rgba(255, 115, 165, 0.5);
   --st-yellow: #fff2a1;
@@ -201,3 +202,12 @@ body {
 .kb-label.on-black { fill: #fff; font-size: 17px; }
 .kb-mark.black.on .kb-circle, .kb-mark.black.tonic .kb-circle2 { stroke: #a9c1ff; }
 .kb-mark.black.char .kb-label { fill: var(--ink); }
+/* 實際彈到的音（墨點）、左手根音（綠筆框）、超出範圍的箭頭 */
+.kb-dot { fill: var(--ink); stroke: var(--ink); stroke-width: 1.2; }
+.kb-mark.black .kb-dot { fill: #fff; stroke: #fff; }
+.kb-mark.note .kb-dot { opacity: 0.85; }
+.kb-lh { fill: none; stroke: var(--pen-green); stroke-width: 4; stroke-linejoin: round; }
+.kb-mark.lh .kb-lh { opacity: 1; }
+.kb-arrow { opacity: 0; }
+.kb-arrow.on, .kb-arrow.flash { opacity: 1; }
+.kb-arrow-shape { fill: var(--pen-red); stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; }

@@ -4,6 +4,8 @@
    - 重播的內容完全一樣（同一個題目物件、同一個速度）
    - 作答前畫面上不洩漏答案：鍵盤圖不標音、不刷螢光筆，標題只寫主音（拼法跟調式無關），選項只寫調式名稱
    - 作答後：顯示正解；「對照播放」用同一個短句交替播放正解和我選的答案
+   - 鍵盤圖：每題依「所有選項彈出來的音」決定範圍（C 或 F 起、17 個白鍵），作答後旋律音一直標在鍵盤上
+   - 下一題不會和上一題的「主音＋正解」完全相同
    - 播放時暫停全域持續音，播完恢復
    規則都在 js/eartrain.js
    ============================================================ */
@@ -57,8 +59,12 @@
       function settingsNow() { return { level: S.earLevel, format: S.earFormat }; }
       function newQuestion() {
         if (AU.ready) AU.stopSequence();
-        q = E.makeQuestion(d, { level: S.earLevel, format: S.earFormat, bpm: S.bpm, droneOctave: S.droneOctave });
+        var prev = q ? { key: q.key, answer: q.answer } : null;      // 不會連續出同一題（主音＋正解）
+        q = E.makeQuestion(d, { level: S.earLevel, format: S.earFormat, bpm: S.bpm, droneOctave: S.droneOctave, prev: prev });
         count++; target = null; nowPlaying = null;
+        // 鍵盤範圍：這一題所有選項彈出來的音都看得到；同一題內不再改變
+        var rg = E.displayRange(q);
+        kb.setRange(rg.low, rg.high);
         setAtQuestion = settingsNow();
         refresh();
         playQuestion();
@@ -165,6 +171,8 @@
           if (st.scale.indexOf(on.pc) < 0) { st.scale.push(on.pc); st.names[on.pc] = on.name; }
           st.red.push(x.pc, x.fromPc);
         });
+        // 這一題的旋律音一直標在鍵盤上（墨點），直到下一題；對照播放到另一個調式時換成那個調式彈出來的音
+        st.notes = E.render(q, which === 'a' ? q.answer : target).map(function (n) { return n.midi; });
         kb.render(st);
       }
       function showPlaying() {
@@ -244,7 +252,7 @@
       this.onEnter = function () { refresh(); renderStats(); };
       refresh(); renderStats();
       // 給測試頁用：目前的題目
-      JM.earDebug = { get question() { return q; } };
+      JM.earDebug = { get question() { return q; }, get kb() { return kb; } };
     },
     strings: function () {
       return ['出題', '停止', '重播', '停止對照', '對照播放', '下一題', '重設統計', '聽力測驗', '這是哪個調式？', '按下面的「出題」開始。每題先播持續音，再播題目。',

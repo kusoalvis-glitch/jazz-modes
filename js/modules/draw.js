@@ -1,6 +1,6 @@
 /* ============================================================
    模組 5｜抽籤
-   - 目前主音：從最新解鎖的主音抽一個調式
+   - 最新主音：從最新解鎖的主音抽一個調式
    - 累積複習：從所有已解鎖的主音抽（最近抽過的比較少出現）
    抽到的組合會同時設定全域主音與調式，其他分頁跟著換。
    規則都在 js/practice.js
@@ -34,7 +34,7 @@
       ui.bindSpelling(desk);
 
       var kindSeg = ui.segmented(desk.querySelector('[data-f="ctl"]'),
-        [{ value: 'current', label: '目前主音' }, { value: 'review', label: '累積複習' }],
+        [{ value: 'current', label: '最新主音' }, { value: 'review', label: '累積複習' }],
         function () { return S.drawKind; }, function (v) { S.drawKind = v; store.save(); refreshPool(); });
 
       desk.querySelector('[data-f="go"]').addEventListener('click', function (e) {
@@ -101,7 +101,7 @@
         var p = P.pool(d, S.drawKind);
         kindSeg.refresh();
         desk.querySelector('[data-f="pool"]').textContent = S.drawKind === 'current'
-          ? '範圍：' + T.keyLabel(p.keys[0], S.prefs) + ' 的 6 個調式'
+          ? '從最新解鎖的主音抽（' + T.keyLabel(p.keys[0], S.prefs) + ' 的 6 個調式）'
           : '範圍：已解鎖的 ' + p.keys.length + ' 個主音 × 6 個調式，共 ' + p.pairs.length + ' 種';
         desk.querySelector('[data-f="poolNote"]').textContent = S.drawKind === 'review' ? '最近抽過的組合比較少出現' : '不會連續抽到同一個調式';
         desk.querySelector('[data-f="few"]').textContent = p.fewKeys ? '解鎖更多主音後才會進入累積複習模式' : '';
@@ -118,7 +118,7 @@
         desk.querySelector('[data-f="hist"]').innerHTML = items.length
           ? items.map(function (e) {
             return '<li><span class="dh-time">' + fmtTime(e.t) + '</span><span class="dh-name">' + A.esc(label(e)) + '</span>' +
-              '<span class="dh-kind">' + (e.kind === 'review' ? '複習' : '目前') + '</span></li>';
+              '<span class="dh-kind">' + (e.kind === 'review' ? '複習' : '最新') + '</span></li>';
           }).join('')
           : '<li class="dh-empty">還沒有抽過</li>';
         desk.querySelector('[data-f="histCount"]').textContent = '共 ' + h.length + ' 筆（最多保留 ' + P.HISTORY_MAX + ' 筆）';
@@ -133,8 +133,8 @@
       refreshAll();
     },
     strings: function () {
-      return ['按下面的「抽一個！」開始', '範圍：', ' 的 6 個調式', '範圍：已解鎖的 ', ' 個主音 × 6 個調式，共 ', ' 種', '最近抽過的組合比較少出現', '不會連續抽到同一個調式',
-        '解鎖更多主音後才會進入累積複習模式', '今天 ', '複習', '目前', '還沒有抽過', '共 ', ' 筆（最多保留 ', ' 筆）'];
+      return ['按下面的「抽一個！」開始', '最新主音', '從最新解鎖的主音抽（', ' 的 6 個調式）', '範圍：已解鎖的 ', ' 個主音 × 6 個調式，共 ', ' 種', '最近抽過的組合比較少出現', '不會連續抽到同一個調式',
+        '解鎖更多主音後才會進入累積複習模式', '今天 ', '複習', '最新', '還沒有抽過', '共 ', ' 筆（最多保留 ', ' 筆）'];
     }
   });
 })();

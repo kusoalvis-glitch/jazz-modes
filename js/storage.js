@@ -26,7 +26,7 @@
       compareA: 'ionian',
       compareB: 'mixolydian',
       compareWhat: 'chord',   // chord | both
-      drawKind: 'current',    // 抽籤方式：current 目前主音 | review 累積複習
+      drawKind: 'current',    // 抽籤方式：current 最新主音 | review 累積複習
       earLevel: 1,            // 第 3 版：聽力測驗難度 1～4
       earFormat: 'scale',     // 第 3 版：題目形式 scale 音階 | phrase 短句
       iiviForm: '112',        // 第 3 版：ii–V–I 和弦長度 112（1–1–2 小節）| 224（2–2–4 小節）

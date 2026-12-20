@@ -109,13 +109,18 @@
   }
 
   /* ---------- 出題 ---------- */
-  /* opts：{ level: 1～4, format: 'scale' | 'phrase', bpm }。rng 可換成固定亂數（測試用） */
+  /* opts：{ level: 1～4, format: 'scale' | 'phrase', bpm, prev }。rng 可換成固定亂數（測試用）
+     prev＝上一題：下一題的「主音＋正解」不會和上一題完全相同（只有一種組合時除外）。
+     做法是在「主音 × 調式」全部組合裡，扣掉上一題那一組後平均抽一個。 */
   var qid = 0;
   function makeQuestion(d, opts, rng) {
     rng = rng || Math.random;
-    var keys = d.progress.unlocked;
+    var keys = d.progress.unlocked, prev = opts.prev;
     var key = pick(keys, rng);
     var answer = pick(MODE_IDS, rng);
+    if (prev && keys.length * MODE_IDS.length > 1) {
+      while (key === prev.key && answer === prev.answer) { key = pick(keys, rng); answer = pick(MODE_IDS, rng); }
+    }
     var level = opts.level, options = makeOptions(answer, level, rng);
     var tonicPc = T.pcOf(T.KEY_BY_ID[key].primary);
     var droneOct = opts.droneOctave || 2;
@@ -137,6 +142,17 @@
     });
   }
   function melodyLength(q) { var last = q.melody[q.melody.length - 1]; return last.start + last.len; }
+
+  /* 鍵盤圖的顯示範圍：用「旋律在所有選項調式下彈出來的所有音」決定，
+     從 C 或 F 開始、固定 17 個白鍵。同一題（含重播、對照播放）不變，換題才更新。
+     範圍只跟選項有關、跟正解無關，所以不會洩漏答案。 */
+  var KB_WHITES = 17;
+  function allMidis(q) {
+    var out = [];
+    q.options.forEach(function (o) { render(q, o).forEach(function (n) { if (out.indexOf(n.midi) < 0) out.push(n.midi); }); });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  function displayRange(q) { return JM.keyboard.rangeFor(allMidis(q), { whites: KB_WHITES, starts: [0, 5] }); }
 
   /* ---------- 驗證：這一題能不能作答 ---------- */
   function checkQuestion(q) {
@@ -208,6 +224,6 @@
     diffDegrees: diffDegrees, requiredDegrees: requiredDegrees, makeOptions: makeOptions,
     makeQuestion: makeQuestion, render: render, melodyLength: melodyLength, checkQuestion: checkQuestion,
     answer: answer, resetStats: resetStats, matrix: matrix, topConfusions: topConfusions,
-    fallbackPhrase: fallback
+    fallbackPhrase: fallback, allMidis: allMidis, displayRange: displayRange, KB_WHITES: KB_WHITES
   };
 })();

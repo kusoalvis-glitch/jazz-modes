@@ -17,7 +17,7 @@
       prog: { x: 0.5, y: 1 },
       kb: { x: 0.5, y: 40 },
       now: { x: 58.5, y: 0.5 },
-      settings: { x: 58.5, y: 46 }
+      settings: { x: 69, y: 36 }
     },
     build: function (page, desk, row1) {
       desk.innerHTML =
@@ -36,7 +36,8 @@
         function () { return S.iiviForm; }, function (v) { S.iiviForm = v; store.save(); refresh(); });
       ui.standardSliders(ctl, ['bpm', 'demoVol']);
 
-      var kb = JM.keyboard.create($f('kb'), 83);
+      // C2～E5：左手根音（D2～C♯3）和右手和弦（E3～D5）都看得到
+      var kb = JM.keyboard.create($f('kb'), 83, { low: V.KB_LOW, high: V.KB_HIGH });
       ui.bindSpelling(desk);
 
       ui.keyChip(row1);
@@ -111,7 +112,8 @@
         var gb = T.KEY_BY_ID[S.key].choosable
           ? '<button type="button" class="btn sticker mini" data-spell="base">改用 ' + (S.prefs.gbBase === 'flat' ? 'F♯' : 'G♭') + ' 拼法</button>' : '';
         $f('pending').innerHTML = (pend ? '換成 ' + T.keyLabel(S.key, S.prefs) + ' 大調／新的小節長度：從下一輪開始' : '') + gb;
-        kb.render(JM.keyboard.stateFromInfo(ch));
+        // 組成音（藍圈）＋特徵音（黃色）＋實際彈的音：右手墨點、左手根音綠筆框
+        kb.render(JM.keyboard.stateFromInfo(ch, { notes: v.rh, lh: [v.lh] }));
         formSeg.refresh(); metro.refresh();
       }
       function refresh() { render(shownKey()); label(); }

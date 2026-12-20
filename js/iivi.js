@@ -19,6 +19,7 @@
   var FORMS = { '112': [1, 1, 2], '224': [2, 2, 4] };     // 每個和弦幾小節
   var RH_LOW = 52, RH_HIGH = 74;     // 右手音域 E3～D5
   var LH_LOW = 38;                   // 左手根音 D2～C♯3
+  var KB_LOW = 36, KB_HIGH = 76;     // 鍵盤圖顯示 C2～E5（左右手都看得到）
 
   /* 三個和弦（含拼好的調式音階） */
   function chords(keyId, prefs) {
@@ -110,7 +111,7 @@
   }
 
   window.JM.iivi = {
-    DEFS: DEFS, FORMS: FORMS, RH_LOW: RH_LOW, RH_HIGH: RH_HIGH,
+    DEFS: DEFS, FORMS: FORMS, RH_LOW: RH_LOW, RH_HIGH: RH_HIGH, LH_LOW: LH_LOW, KB_LOW: KB_LOW, KB_HIGH: KB_HIGH,
     chords: chords, candidates: candidates, voicing: voicing, beatInfo: beatInfo
   };
 })();

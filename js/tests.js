@@ -643,7 +643,7 @@
         var unl = KEYS.slice(0, 5);
         return withApp(progressData(unl, {}), function (w, doc) {
           var cur = drawN(w, doc, 'current', 60), rev = drawN(w, doc, 'review', 300);
-          check(cur.every(function (e) { return e.key === 'Bb'; }), '「目前主音」抽到了 B♭ 以外的主音：' + cur.map(function (e) { return e.key; }).filter(function (k) { return k !== 'Bb'; }).join(','));
+          check(cur.every(function (e) { return e.key === 'Bb'; }), '「最新主音」抽到了 B♭ 以外的主音：' + cur.map(function (e) { return e.key; }).filter(function (k) { return k !== 'Bb'; }).join(','));
           var bad = rev.filter(function (e) { return unl.indexOf(e.key) < 0; });
           check(!bad.length, '累積複習抽到未解鎖的主音：' + bad.map(function (e) { return e.key; }).join(','));
           var seen = {}; rev.forEach(function (e) { seen[e.key + e.mode] = 1; });
@@ -672,7 +672,7 @@
             check(rev.every(function (e) { return e.key === 'C'; }), '只解鎖 C 時累積複習抽到其他主音');
             check(q(doc, '#page-draw [data-f=few]').textContent !== '', '只解鎖 C 時也要顯示提示');
             q(doc, '#page-draw .seg [data-value=current]').click();
-            check(q(doc, '#page-draw [data-f=few]').textContent === '', '「目前主音」模式不應顯示提示');
+            check(q(doc, '#page-draw [data-f=few]').textContent === '', '「最新主音」模式不應顯示提示');
           });
         });
       }),
@@ -688,7 +688,7 @@
           check(true, '');
           var cur = drawN(w, doc, 'current', 80), rep = 0;
           for (var k = 1; k < cur.length; k++) if (cur[k].mode === cur[k - 1].mode) rep++;
-          check(rep === 0, '「目前主音」連續抽到同一個組合 ' + rep + ' 次');
+          check(rep === 0, '「最新主音」連續抽到同一個組合 ' + rep + ' 次');
           var last = cur[cur.length - 1];
           var title = w.JM.theory.modeInfo(last.key, last.mode, S.prefs).title;
           doc.querySelector('.tab[data-tab=reference]').click();
@@ -995,7 +995,7 @@
             if (leaked.length) check(false, '第 ' + (i + 1) + ' 題作答前畫面出現：' + leaked.join('、') + '（' + text + '）');
             var title = pg.querySelector('[data-f=qTitle]').textContent;
             if (title !== '主音：' + w.JM.theory.keyLabel(q.key, w.JM.store.settings.prefs)) check(false, '標題應只寫主音（跟調式無關的拼法）：' + title);
-            var kbMarks = pg.querySelectorAll('.kb-mark.on, .kb-mark.char, .kb-mark.tonic, .kb-mark.diff').length;
+            var kbMarks = pg.querySelectorAll('.kb-mark.on, .kb-mark.char, .kb-mark.tonic, .kb-mark.diff, .kb-mark.note, .kb-mark.lh, .kb-arrow.on').length;
             var kbText = Array.prototype.map.call(pg.querySelectorAll('.kb-label'), function (t) { return t.textContent; }).join('');
             if (kbMarks || kbText) check(false, '第 ' + (i + 1) + ' 題作答前鍵盤圖有標示（' + kbMarks + ' 個記號、文字「' + kbText + '」）');
             var opts = pg.querySelectorAll('[data-opt]');
@@ -1020,6 +1020,18 @@
             if (!pg.querySelector('[data-opt=' + q.answer + '].correct')) check(false, '作答後沒有標出正解');
             if (pg.querySelector('[data-f=qTitle]').textContent !== w.JM.theory.modeInfo(q.key, q.answer, w.JM.store.settings.prefs).title) check(false, '作答後標題應顯示正解');
             if (!pg.querySelectorAll('.kb-mark.on').length) check(false, '作答後鍵盤應顯示組成音');
+            // 鍵盤範圍：這一題的範圍（C 或 F 起、17 個白鍵），作答前後不變，所有選項的音都在範圍內
+            var kb = w.JM.earDebug.kb, rg = w.JM.ear.displayRange(q), svgKb = pg.querySelector('.kb');
+            if (kb.low !== rg.low || kb.high !== rg.high || svgKb.dataset.low !== String(rg.low)) check(false, '第 ' + (i + 1) + ' 題鍵盤範圍不是這一題的範圍');
+            if ([0, 5].indexOf(kb.low % 12) < 0) check(false, '鍵盤範圍應從 C 或 F 開始（實際 ' + kb.low + '）');
+            if (pg.querySelectorAll('.kb-white').length !== 17) check(false, '鍵盤應固定 17 個白鍵（實際 ' + pg.querySelectorAll('.kb-white').length + '）');
+            var outside = w.JM.ear.allMidis(q).filter(function (m) { return !kb.inRange(m); });
+            if (outside.length) check(false, '第 ' + (i + 1) + ' 題有音不在鍵盤範圍：' + outside.join(','));
+            // 作答後，旋律音一直標在鍵盤上
+            var dots = Array.prototype.map.call(pg.querySelectorAll('.kb-mark.note'), function (m) { return +m.dataset.midi; }).sort(function (a, b) { return a - b; });
+            var mel = w.JM.ear.render(q, q.answer).map(function (n) { return n.midi; }).filter(function (m, k, a) { return a.indexOf(m) === k; }).sort(function (a, b) { return a - b; });
+            if (dots.join() !== mel.join()) check(false, '作答後鍵盤上的旋律音標示不對（應為 ' + mel.join(',') + '，實際 ' + dots.join(',') + '）');
+            if (pg.querySelector('.kb-arrow.on')) check(false, '所有音都在範圍內時不應出現箭頭');
           }
           check(true, '');
           check(d.ear.log.length === 48, '48 題應有 48 筆紀錄（實際 ' + d.ear.log.length + '）');
@@ -1081,9 +1093,17 @@
           check(f('prog').indexOf('Dm7') >= 0 && f('prog').indexOf('G7') >= 0 && f('prog').indexOf('Cmaj7') >= 0 && f('prog').indexOf('G Mixolydian') >= 0 && f('prog').indexOf('C Ionian') >= 0, '和弦進行卡內容不對：' + f('prog'));
           var marks = pg.querySelectorAll('.kb-mark.on'), charMarks = pg.querySelectorAll('.kb-mark.char');
           var charText = Array.prototype.map.call(charMarks, function (m) { return m.querySelector('.kb-label').textContent; });
-          check(marks.length === 14, 'D Dorian 在兩個八度應標出 14 個組成音（實際 ' + marks.length + '）');
-          check(charText.length === 2 && charText.every(function (t) { return t === 'B'; }), 'D Dorian 的特徵音應標在 B（實際：' + charText.join(',') + '）');
+          check(marks.length === 24, 'D Dorian 在 C2～E5 應標出 24 個組成音（實際 ' + marks.length + '）');
+          check(charText.length === 3 && charText.every(function (t) { return t === 'B'; }), 'D Dorian 的特徵音應標在 B（C2～E5 有 3 個；實際：' + charText.join(',') + '）');
           check(f('voice').indexOf('左手 D') === 0, '左手應彈根音 D：' + f('voice'));
+          var kbSvg = pg.querySelector('.kb');
+          check(kbSvg.dataset.low === '36' && kbSvg.dataset.high === '76', 'ii–V–I 鍵盤應為 C2～E5（實際 ' + kbSvg.dataset.low + '～' + kbSvg.dataset.high + '）');
+          var v0 = w.JM.iivi.voicing('C', w.JM.store.settings.prefs)[0];
+          var lhKeys = Array.prototype.map.call(pg.querySelectorAll('.kb-mark.lh'), function (m) { return +m.dataset.midi; });
+          var dotKeys = Array.prototype.map.call(pg.querySelectorAll('.kb-mark.note'), function (m) { return +m.dataset.midi; }).sort(function (a, b) { return a - b; });
+          check(lhKeys.join() === String(v0.lh), '左手根音應用綠筆框在 ' + v0.lh + '（實際 ' + lhKeys.join(',') + '）');
+          check(dotKeys.join() === v0.rh.join(), '右手和弦應標在 ' + v0.rh.join(',') + '（實際 ' + dotKeys.join(',') + '）');
+          check(!pg.querySelector('.kb-arrow.on'), 'ii–V–I 的音都在範圍內，不應出現箭頭');
           pg.querySelector('.key-chip').click();
           var pop = doc.querySelectorAll('.popover.keys .btn');
           check(pop.length === 12 && Array.prototype.every.call(pop, function (b) { return !b.disabled; }), '主音選單應有 12 個可以按的主音');
@@ -1101,11 +1121,182 @@
           pg.querySelector('[data-value="224"]').click();
           check(w.JM.store.settings.iiviForm === '224' && f('prog').indexOf('4 小節') >= 0, '切換 2–2–4 小節沒有生效');
         });
+      }),
+      group('鍵盤音域（聽力）：12 主音 × 4 級 × 2 種形式，每種 200 題，所有選項彈出來的音 100% 在這一題的鍵盤範圍內', function (check) {
+        var KB = JM.keyboard, total = 0, bad = 0, badRange = 0, rows = '';
+        function whites(lo, hi) { var n = 0; for (var m = lo; m <= hi; m++) if (KB.isWhite(m)) n++; return n; }
+        KEYS.forEach(function (k) {
+          var d = { progress: { unlocked: [k] }, ear: { log: [] } }, kbad = 0, lows = {};
+          [1, 2, 3, 4].forEach(function (lv) {
+            ['scale', 'phrase'].forEach(function (fmt) {
+              for (var i = 0; i < 200; i++) {
+                var q = E.makeQuestion(d, { level: lv, format: fmt, bpm: 80 }), rg = E.displayRange(q);
+                total++; lows[rg.low] = 1;
+                if ([0, 5].indexOf(rg.low % 12) < 0 || whites(rg.low, rg.high) !== 17 || !KB.isWhite(rg.high)) {
+                  badRange++; if (badRange <= 3) check(false, k + ' 範圍不是從 C 或 F 起的 17 個白鍵：' + rg.low + '～' + rg.high);
+                }
+                var out = E.allMidis(q).filter(function (m) { return m < rg.low || m > rg.high; });
+                if (out.length) { bad++; kbad++; if (bad <= 5) check(false, k + ' 第 ' + lv + ' 級' + (fmt === 'phrase' ? '短句' : '音階') + '：' + out.join(',') + ' 不在 ' + rg.low + '～' + rg.high); }
+              }
+            });
+          });
+          rows += '<tr><td>' + esc(T.keyLabel(k, { gbBase: 'sharp' })) + '</td><td>1600</td><td>' + (1600 - kbad) + '</td><td>' +
+            Object.keys(lows).map(function (l) { return T.midiName ? T.midiName(+l) : l; }).join('、') + '</td></tr>';
+        });
+        check(bad === 0, total + ' 題中有 ' + bad + ' 題有音超出範圍');
+        check(badRange === 0, badRange + ' 題的範圍不合規則');
+        check(total === 12 * 4 * 2 * 200, '題數應為 19200（實際 ' + total + '）');
+        groups.detail2 = '<table><tr><th>主音</th><th>題數</th><th>全部在範圍內</th><th>用到的起始音（MIDI）</th></tr>' + rows + '</table>';
+        // 輔助函式本身
+        var r1 = KB.rangeFor([60, 64, 67]);
+        check(r1.low === 60 && r1.high === 88, 'C4～G4 應顯示 C4 起的 17 個白鍵（C4～E6）：' + r1.low + '～' + r1.high);
+        var r2 = KB.rangeFor([59, 62]);
+        check(r2.low === 53, 'B3 起的音應從 F3 開始：' + r2.low);
+        var r3 = KB.rangeFor([36, 100]);
+        check(r3.low === 36 && r3.high < 100, '包不下時應從最低音附近開始（超出的由箭頭提示）');
+      }),
+      group('鍵盤音域（ii–V–I）：12 主音 × 2 種和弦長度，左右手所有的音 100% 在 C2～E5 內', function (check) {
+        var n = 0, bad = [];
+        eachKey(function (k, prefs, label) {
+          Object.keys(V.FORMS).forEach(function (form) {
+            var voi = V.voicing(k, prefs);
+            var bpl = 4 * V.FORMS[form].reduce(function (a, b) { return a + b; }, 0);
+            for (var b = 0; b < bpl * 2; b++) {
+              var bi = V.beatInfo(form, b);
+              if (!bi.barStart) continue;
+              var v = voi[bi.chord];
+              [v.lh].concat(v.rh).forEach(function (m) {
+                n++;
+                if (m < V.KB_LOW || m > V.KB_HIGH) bad.push(label + ' ' + form + ' ' + v.chord.symbol + '：' + m);
+              });
+            }
+          });
+        });
+        check(V.KB_LOW === 36 && V.KB_HIGH === 76, 'ii–V–I 鍵盤應為 C2（36）～E5（76）');
+        check(!bad.length, n + ' 個音中有 ' + bad.length + ' 個超出範圍：' + bad.slice(0, 5).join('、'));
+        check(n > 0, '');
+      }),
+      group('鍵盤元件：可指定音域；超出範圍的音在左右邊緣顯示箭頭，不會靜悄悄消失', function (check) {
+        var holder = document.createElement('div');
+        holder.style.cssText = 'width:600px;position:absolute;left:-9999px;top:0';
+        document.body.appendChild(holder);
+        try {
+          var def = JM.keyboard.create(holder, 3);
+          check(def.low === 60 && def.high === 83 && holder.querySelectorAll('.kb-white').length === 14, '不指定音域時應為 C4～B5（14 個白鍵）');
+          holder.innerHTML = '';
+          var kb = JM.keyboard.create(holder, 3, { low: 36, high: 76 });
+          check(holder.querySelectorAll('.kb-white').length === 24 && kb.inRange(36) && kb.inRange(76) && !kb.inRange(35) && !kb.inRange(77), 'C2～E5 應有 24 個白鍵');
+          function arrows() { return ['left', 'right'].filter(function (s) { return holder.querySelector('.kb-arrow.' + s).classList.contains('on'); }).join(','); }
+          kb.render({ names: {}, scale: [], char: [], tonic: -1, red: [], notes: [40, 60, 70] });
+          check(arrows() === '', '音都在範圍內時不應有箭頭');
+          check(holder.querySelectorAll('.kb-mark.note').length === 3, '彈到的音應標 3 個墨點');
+          kb.render({ names: {}, scale: [], char: [], tonic: -1, red: [], notes: [30, 60] });
+          check(arrows() === 'left', '有比範圍低的音時，左邊應出現箭頭（實際：' + arrows() + '）');
+          kb.render({ names: {}, scale: [], char: [], tonic: -1, red: [], notes: [60], lh: [90] });
+          check(arrows() === 'right', '有比範圍高的音時，右邊應出現箭頭（實際：' + arrows() + '）');
+          kb.render({ names: {}, scale: [], char: [], tonic: -1, red: [], notes: [], lh: [38] });
+          check(holder.querySelectorAll('.kb-mark.lh').length === 1 && holder.querySelector('.kb-mark.lh').dataset.midi === '38', '左手根音應用綠筆框標在 38');
+          kb.render({ names: {}, scale: [], char: [], tonic: -1, red: [] });
+          kb.sweep(20, 400);
+          check(holder.querySelector('.kb-arrow.left').classList.contains('flash'), '播放超出範圍的音時，左邊箭頭應閃一下');
+          kb.sweep(60, 400);
+          check(!holder.querySelector('.kb-arrow.right').classList.contains('flash'), '範圍內的音不應讓箭頭閃');
+          check(kb.setRange(53, 81) === true && kb.low === 53 && holder.querySelectorAll('.kb-white').length === 17 && holder.querySelectorAll('svg').length === 1, '換範圍後應重畫成 F3～A5 的 17 個白鍵');
+          check(kb.setRange(53, 81) === false, '範圍一樣時不應重畫');
+        } finally { document.body.removeChild(holder); }
+      }),
+      group('聽力測驗不會連續出同一題（主音＋正解）；只解鎖一個主音、音階形式也一樣', function (check) {
+        function run(keys, fmt, N, usePrev) {
+          var d = { progress: { unlocked: keys }, ear: { log: [] } }, prev = null, rep = 0, cnt = {};
+          for (var i = 0; i < N; i++) {
+            var q = E.makeQuestion(d, { level: 1 + i % 4, format: fmt, bpm: 80, prev: usePrev ? prev : null });
+            if (prev && prev.key === q.key && prev.answer === q.answer) rep++;
+            cnt[q.answer] = (cnt[q.answer] || 0) + 1;
+            prev = { key: q.key, answer: q.answer };
+          }
+          return { rep: rep, cnt: cnt };
+        }
+        var before = run(['C'], 'scale', 3000, false);
+        check(before.rep > 300, '（對照組）不避開時應該常常重複，實際 ' + before.rep + ' 次');
+        var one = run(['C'], 'scale', 3000, true);
+        check(one.rep === 0, '只解鎖 C、音階形式 3000 題：和上一題相同 ' + one.rep + ' 次（應為 0）');
+        T.CYCLE.forEach(function (m) { check(Math.abs(one.cnt[m] - 500) < 100, m + ' 當正解 ' + one.cnt[m] + ' 次（應接近 500，仍是平均隨機）'); });
+        check(run(['C'], 'phrase', 3000, true).rep === 0, '短句形式也不應連續同題');
+        check(run(KEYS, 'scale', 3000, true).rep === 0, '解鎖 12 個主音時也不應連續同題');
+        return withApp3(JSON.stringify({ schema: 2, progress: { unlocked: ['C'], checklist: {} }, settings: { earFormat: 'scale', earLevel: 2 } }), function (w, doc) {
+          var pg = doc.getElementById('page-ear'), prev = null, rep = 0;
+          doc.querySelector('.tab[data-tab=ear]').click();
+          for (var i = 0; i < 80; i++) {
+            pg.querySelector(i === 0 ? '[data-act=play]' : '[data-act=next]').click();
+            var q = w.JM.earDebug.question;
+            if (prev && prev.key === q.key && prev.answer === q.answer) rep++;
+            prev = { key: q.key, answer: q.answer };
+            pg.querySelector('[data-opt=' + q.options[0] + ']').click();
+          }
+          check(rep === 0, '畫面上按「下一題」80 次，有 ' + rep + ' 次和上一題相同');
+        });
+      }),
+      group('版面：1133×744 與 1180×820 下，ii–V–I 鍵盤每個白鍵至少 24px、便利貼不重疊；聽力六選一作答後也不重疊', function (check) {
+        return withApp3(JSON.stringify({ schema: 2, settings: { earLevel: 4, earFormat: 'phrase' } }), function (w, doc) {
+          var fr = w.frameElement;
+          function overlaps(tab) {
+            var pg = doc.getElementById('page-' + tab), desk = pg.querySelector('.desk').getBoundingClientRect(), p = [];
+            var items = Array.prototype.map.call(pg.querySelectorAll('.desk .item'), function (it) { return [it.dataset.item, it.querySelector('.paper').getBoundingClientRect()]; });
+            for (var i = 0; i < items.length; i++) {
+              var a = items[i][1];
+              if (a.right > desk.right + 2 || a.bottom > desk.bottom + 2 || a.left < desk.left - 2) p.push(items[i][0] + ' 超出桌面');
+              for (var j = i + 1; j < items.length; j++) {
+                var b = items[j][1];
+                if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0) p.push(items[i][0] + ' 和 ' + items[j][0] + ' 重疊');
+              }
+            }
+            return p;
+          }
+          var sizes = [[1133, 744], [1180, 820]], chain = Promise.resolve();
+          sizes.forEach(function (sz) {
+            chain = chain.then(function () {
+              fr.style.width = sz[0] + 'px'; fr.style.height = sz[1] + 'px';
+              doc.querySelector('.tab[data-tab=iivi]').click();
+              return sleep(900);
+            }).then(function () {
+              try { doc.getAnimations().forEach(function (a) { try { a.finish(); } catch (e) {} }); } catch (e) {}
+              var pg = doc.getElementById('page-iivi'), svg = pg.querySelector('.kb');
+              var ww = svg.getBoundingClientRect().width * 44 / (24 * 44 + 8);
+              check(ww >= 24, sz.join('×') + '：ii–V–I 白鍵寬度 ' + ww.toFixed(1) + 'px（應至少 24px）');
+              overlaps('iivi').forEach(function (m) { check(false, sz.join('×') + ' ii–V–I：' + m); });
+              doc.querySelector('.tab[data-tab=ear]').click();
+              var ep = doc.getElementById('page-ear');
+              ep.querySelector(ep.querySelector('[data-act=next]').disabled && !w.JM.earDebug.question ? '[data-act=play]' : '[data-act=next]').click();
+              var q = w.JM.earDebug.question;
+              ep.querySelector('[data-opt=' + q.options.filter(function (o) { return o !== q.answer; })[0] + ']').click();
+              return sleep(900);
+            }).then(function () {
+              try { doc.getAnimations().forEach(function (a) { try { a.finish(); } catch (e) {} }); } catch (e) {}
+              check(w.JM.earDebug.question.options.length === 6, '應為六選一');
+              overlaps('ear').forEach(function (m) { check(false, sz.join('×') + ' 聽力：' + m); });
+            });
+          });
+          return chain;
+        });
+      }),
+      group('抽籤：「目前主音」改名為「最新主音」，說明為「從最新解鎖的主音抽」，功能不變', function (check) {
+        return withApp3(JSON.stringify({ schema: 2, progress: { unlocked: ['C', 'G', 'D'], checklist: {} }, settings: { drawKind: 'current' } }), function (w, doc) {
+          var pg = doc.getElementById('page-draw');
+          doc.querySelector('.tab[data-tab=draw]').click();
+          var seg = pg.querySelector('[data-value=current]');
+          check(seg && seg.textContent.trim() === '最新主音', '按鈕應寫「最新主音」（實際 ' + (seg && seg.textContent) + '）');
+          check(pg.textContent.indexOf('目前主音') < 0, '抽籤頁不應再出現「目前主音」');
+          var pool = pg.querySelector('[data-f=pool]').textContent;
+          check(pool.indexOf('從最新解鎖的主音抽') === 0 && pool.indexOf('D') >= 0, '說明應為「從最新解鎖的主音抽」（實際 ' + pool + '）');
+          pg.querySelector('[data-act=draw]').click();
+          var e = w.JM.store.data.draws.history[w.JM.store.data.draws.history.length - 1];
+          check(e.kind === 'current' && e.key === 'D', '功能應不變：從最新解鎖的 D 抽（實際 ' + e.key + '）');
+        });
       })
     ];
     return steps.reduce(function (p, s) { return p.then(s); }, Promise.resolve()).then(function () {
       restoreData();
-      groups.forEach(function (g, i) { report(div, g[0], g[1], g[2], i === 0 ? groups.detail : ''); });
+      groups.forEach(function (g, i) { report(div, g[0], g[1], g[2], i === 0 ? groups.detail : g[0].indexOf('鍵盤音域（聽力）') === 0 ? groups.detail2 : ''); });
     }, function (e) { restoreData(); throw e; });
   });
 

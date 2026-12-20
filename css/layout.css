@@ -197,8 +197,8 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 /* ---------- 第 3 版：ii–V–I ---------- */
 .w-prog { width: 560px; }
 .w-iivi-now { width: 400px; }
-.w-iivi-set { width: 400px; }
-.w-iivi-kb { width: 560px; }
+.w-iivi-set { width: 315px; }
+.w-iivi-kb { width: 690px; }   /* C2～E5 共 24 個白鍵：1133 寬時每個白鍵約 27px */
 .iivi-prog { display: flex; align-items: center; gap: 6px; }
 .iivi-step { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: 8px 4px 10px 3px; border: 2px solid transparent; }
 .iivi-step.on { background: var(--hl-yellow); border-color: var(--ink); }

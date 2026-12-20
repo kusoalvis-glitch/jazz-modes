@@ -57,7 +57,7 @@
   }
 
   /* ---------- 抽籤 ---------- */
-  /* kind：'current'（目前主音）或 'review'（累積複習） */
+  /* kind：'current'（最新主音）或 'review'（累積複習） */
   function pool(d, kind) {
     var keys = kind === 'review' ? unlocked(d) : [latestKey(d)];
     var pairs = [];

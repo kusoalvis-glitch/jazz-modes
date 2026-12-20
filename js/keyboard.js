@@ -1,9 +1,11 @@
 /* ============================================================
-   keyboard.js — 兩個八度（C4–B5）的手繪感鍵盤
+   keyboard.js — 手繪感鍵盤（預設兩個八度 C4–B5，可以用 { low, high } 指定音域）
    手繪線條在建立時算一次，之後只是普通 SVG，不使用濾鏡，iPad 上不吃效能。
    筆的語言：
      藍色原子筆圈 = 組成音      黃色螢光筆 = 特徵音
      紅筆圈＋閃爍 = 對比中不同的音   粉紅螢光筆刷過 = 正在播放
+     墨點 = 實際彈到的音        綠筆框 = 左手根音
+     邊緣的紅色箭頭 = 有音超出鍵盤範圍（在左邊＝更低、右邊＝更高）
    ============================================================ */
 (function () {
   'use strict';
@@ -60,69 +62,147 @@
       ' Q' + f(cx) + ' ' + f(y + h + 2 - r() * 3) + ' ' + f(x) + ' ' + f(y + h - r() * 2) + ' Z';
   }
 
-  function create(container, seed) {
-    var r = rng(seed || 7);
-    var keys = {};      // midi -> {x, w, black, labelY, g}
-    var whiteIndex = 0;
-    for (var m = LOW; m <= HIGH; m++) {
-      var pc = m % 12;
-      if (WHITE_PCS.indexOf(pc) >= 0) { keys[m] = { x: whiteIndex * WW, w: WW, black: false }; whiteIndex++; }
+  function isWhite(m) { return WHITE_PCS.indexOf(((m % 12) + 12) % 12) >= 0; }
+  /* 從 start 開始數 n 個白鍵，回傳最後一個白鍵的 MIDI 音 */
+  function whiteEnd(start, n) {
+    var m = start, c = isWhite(m) ? 1 : 0;
+    while (c < n) { m++; if (isWhite(m)) c++; }
+    return m;
+  }
+  /* 依照一組 MIDI 音決定鍵盤的顯示範圍：
+     從 C 或 F（starts，音高類別）開始、固定 whites 個白鍵，挑能把所有音都包進去、而且最靠近這些音的範圍。
+     真的包不下時（音域太寬），從最低音附近開始，超出的音由鍵盤邊緣的箭頭提示。 */
+  function rangeFor(midis, opts) {
+    opts = opts || {};
+    var whites = opts.whites || 17, starts = opts.starts || [0, 5];
+    if (!midis || !midis.length) return { low: LOW, high: whiteEnd(LOW, whites) };
+    var lo = Math.min.apply(null, midis), hi = Math.max.apply(null, midis);
+    var cands = [];
+    for (var s = lo; s >= lo - 24; s--) if (starts.indexOf(((s % 12) + 12) % 12) >= 0) cands.push(s);
+    for (var i = 0; i < cands.length; i++) {
+      var end = whiteEnd(cands[i], whites);
+      if (end >= hi) return { low: cands[i], high: end };
     }
-    for (m = LOW; m <= HIGH; m++) {
-      pc = m % 12;
-      if (pc in BLACK_OFFSET) {
-        var left = keys[m - 1];
-        keys[m] = { x: left.x + WW + BLACK_OFFSET[pc] - BW / 2, w: BW, black: true };
-      }
-    }
-    var W = whiteIndex * WW, H = WH;
-    var svg = el('svg', { viewBox: '-4 -4 ' + (W + 8) + ' ' + (H + 8), class: 'kb', role: 'img', 'aria-label': '鍵盤圖' });
+    return { low: cands[0], high: whiteEnd(cands[0], whites) };
+  }
 
-    var gWhite = el('g', {}, svg), gWhiteMarks = el('g', {}, svg), gBlack = el('g', {}, svg), gBlackMarks = el('g', {}, svg);
-    Object.keys(keys).forEach(function (k) {
-      var key = keys[k];
-      var parent = key.black ? gBlack : gWhite;
-      var h = key.black ? BH : WH;
-      el('path', { d: roughRect(key.x, 0, key.w, h, r, key.black ? 1.2 : 1.6), class: key.black ? 'kb-black' : 'kb-white' }, parent);
-      key.labelY = key.black ? BH - 24 : WH - 30;
-      key.cx = key.x + key.w / 2;
-      var mg = el('g', { class: 'kb-mark' + (key.black ? ' black' : '') }, key.black ? gBlackMarks : gWhiteMarks);
-      key.sweep = el('path', { d: marker(key.cx, key.black ? BH / 2 : WH / 2 + 10, key.w - 6, key.black ? BH - 14 : WH - 40, r), class: 'kb-sweep' }, mg);
-      key.hi = el('path', { d: marker(key.cx, key.labelY, key.w - 4, 30, r), class: 'kb-hi' }, mg);
-      key.circle = el('path', { d: roughEllipse(key.cx, key.labelY, key.w / 2 - 2, 17, r), class: 'kb-circle' }, mg);
-      key.circle2 = el('path', { d: roughEllipse(key.cx, key.labelY, key.w / 2 + 1, 20, r, 1.05), class: 'kb-circle2' }, mg);
-      key.red = el('path', { d: roughEllipse(key.cx, key.labelY, key.w / 2 + 3, 23, r, 1.2), class: 'kb-red' }, mg);
-      key.text = el('text', { x: key.cx, y: key.labelY + 7, class: 'kb-label' + (key.black ? ' on-black' : '') }, mg);
-      key.mark = mg;
-    });
-    container.appendChild(svg);
+  /* opts：{ low, high }（都要是白鍵），不給就是 C4～B5 */
+  function create(container, seed, opts) {
+    opts = opts || {};
+    var low = opts.low || LOW, high = opts.high || HIGH;
+    var keys, svg, arrows, lastState = null;
+
+    function build() {
+      var r = rng(seed || 7);
+      keys = {};      // midi -> {x, w, black, labelY, mark…}
+      var whiteIndex = 0, m, pc;
+      for (m = low; m <= high; m++) {
+        if (isWhite(m)) { keys[m] = { x: whiteIndex * WW, w: WW, black: false }; whiteIndex++; }
+      }
+      for (m = low; m <= high; m++) {
+        pc = m % 12;
+        if (pc in BLACK_OFFSET && keys[m - 1]) {
+          var left = keys[m - 1];
+          keys[m] = { x: left.x + WW + BLACK_OFFSET[pc] - BW / 2, w: BW, black: true };
+        }
+      }
+      var W = whiteIndex * WW, H = WH;
+      var nsvg = el('svg', { viewBox: '-4 -4 ' + (W + 8) + ' ' + (H + 8), class: 'kb', role: 'img', 'aria-label': '鍵盤圖',
+        'data-low': low, 'data-high': high });
+
+      var gWhite = el('g', {}, nsvg), gWhiteMarks = el('g', {}, nsvg), gBlack = el('g', {}, nsvg), gBlackMarks = el('g', {}, nsvg);
+      Object.keys(keys).forEach(function (k) {
+        var key = keys[k];
+        var parent = key.black ? gBlack : gWhite;
+        var h = key.black ? BH : WH;
+        el('path', { d: roughRect(key.x, 0, key.w, h, r, key.black ? 1.2 : 1.6), class: key.black ? 'kb-black' : 'kb-white' }, parent);
+        key.labelY = key.black ? BH - 24 : WH - 30;
+        key.cx = key.x + key.w / 2;
+        var mg = el('g', { class: 'kb-mark' + (key.black ? ' black' : ''), 'data-midi': k }, key.black ? gBlackMarks : gWhiteMarks);
+        key.sweep = el('path', { d: marker(key.cx, key.black ? BH / 2 : WH / 2 + 10, key.w - 6, key.black ? BH - 14 : WH - 40, r), class: 'kb-sweep' }, mg);
+        key.hi = el('path', { d: marker(key.cx, key.labelY, key.w - 4, 30, r), class: 'kb-hi' }, mg);
+        key.circle = el('path', { d: roughEllipse(key.cx, key.labelY, key.w / 2 - 2, 17, r), class: 'kb-circle' }, mg);
+        key.circle2 = el('path', { d: roughEllipse(key.cx, key.labelY, key.w / 2 + 1, 20, r, 1.05), class: 'kb-circle2' }, mg);
+        key.red = el('path', { d: roughEllipse(key.cx, key.labelY, key.w / 2 + 3, 23, r, 1.2), class: 'kb-red' }, mg);
+        // 實際彈到的音：鍵上方的一顆墨點；左手根音：綠筆框住整個鍵
+        // 白鍵的墨點放在黑鍵下緣和音名圈之間，才不會被黑鍵擋住
+        el('path', { d: roughEllipse(key.cx, key.black ? 24 : BH + 10, 8, 8, r, 1.02), class: 'kb-dot' }, mg);
+        el('path', { d: roughRect(key.x + 3, 4, key.w - 6, (key.black ? BH : WH) - 8, r, 2), class: 'kb-lh' }, mg);
+        key.text = el('text', { x: key.cx, y: key.labelY + 7, class: 'kb-label' + (key.black ? ' on-black' : '') }, mg);
+        key.mark = mg;
+      });
+      // 超出顯示範圍的音：在左右邊緣畫紅筆箭頭，音不會靜悄悄消失
+      arrows = {
+        left: el('g', { class: 'kb-arrow left' }, nsvg),
+        right: el('g', { class: 'kb-arrow right' }, nsvg)
+      };
+      el('path', { d: 'M46 8 L2 48 L46 88 L36 48 Z', class: 'kb-arrow-shape' }, arrows.left);
+      el('path', { d: 'M' + f(W - 46) + ' 8 L' + f(W - 2) + ' 48 L' + f(W - 46) + ' 88 L' + f(W - 36) + ' 48 Z', class: 'kb-arrow-shape' }, arrows.right);
+      if (svg && svg.parentNode) svg.parentNode.replaceChild(nsvg, svg); else container.appendChild(nsvg);
+      svg = nsvg;
+      api.svg = svg;
+    }
+
+    function side(midi) { return midi < low ? 'left' : midi > high ? 'right' : null; }
 
     function render(state) {
-      // state: { names: {pc: '名稱'}, scale: [pc], char: [pc], tonic: pc, red: [pc] }
+      // state: { names: {pc: '名稱'}, scale: [pc], char: [pc], tonic: pc, red: [pc],
+      //          notes: [midi]（實際彈到的音，畫墨點）, lh: [midi]（左手根音，綠筆框） }
+      lastState = state;
+      var notes = state.notes || [], lh = state.lh || [];
       Object.keys(keys).forEach(function (k) {
-        var key = keys[k], pc = k % 12;
+        var key = keys[k], pc = k % 12, mi = +k;
         var inScale = state.scale.indexOf(pc) >= 0;
         key.mark.classList.toggle('on', inScale);
         key.mark.classList.toggle('char', inScale && (state.char || []).indexOf(pc) >= 0);
         key.mark.classList.toggle('tonic', pc === state.tonic);
         key.mark.classList.toggle('diff', (state.red || []).indexOf(pc) >= 0);
+        key.mark.classList.toggle('note', notes.indexOf(mi) >= 0);
+        key.mark.classList.toggle('lh', lh.indexOf(mi) >= 0);
         key.text.textContent = inScale ? (state.names[pc] || '') : '';
       });
+      var out = { left: false, right: false };
+      notes.concat(lh).forEach(function (m) { var s = side(m); if (s) out[s] = true; });
+      arrows.left.classList.toggle('on', out.left);
+      arrows.right.classList.toggle('on', out.right);
     }
-    /* 螢光筆從左到右刷過（只用 transform 與 opacity） */
+    /* 螢光筆從左到右刷過（只用 transform 與 opacity）；超出範圍的音改成邊緣箭頭閃一下 */
     function sweep(midi, holdMs) {
-      var key = keys[midi];
+      var key = keys[midi], dur = Math.max(260, holdMs || 400);
+      var s = side(midi);
+      if (s) {
+        var a = arrows[s];
+        a.classList.add('flash');
+        if (a.animate) a.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0.25 }], { duration: dur, easing: 'ease-out' });
+        clearTimeout(a._t); a._t = setTimeout(function () { a.classList.remove('flash'); }, dur);
+        return;
+      }
       if (!key || !key.sweep.animate) return;
       key.sweep.animate([
         { transform: 'scaleX(0)', opacity: 1 },
         { transform: 'scaleX(1)', opacity: 1, offset: 0.25 },
         { transform: 'scaleX(1)', opacity: 1, offset: 0.7 },
         { transform: 'scaleX(1)', opacity: 0 }
-      ], { duration: Math.max(260, holdMs || 400), easing: 'ease-out' });
+      ], { duration: dur, easing: 'ease-out' });
     }
     function sweepMany(midis, holdMs) { midis.forEach(function (m) { sweep(m, holdMs); }); }
     function inRange(midi) { return !!keys[midi]; }
-    return { svg: svg, render: render, sweep: sweep, sweepMany: sweepMany, inRange: inRange, LOW: LOW, HIGH: HIGH };
+    /* 換顯示範圍：範圍一樣就不動；不一樣就重畫鍵盤並套回上一次的標示 */
+    function setRange(lo, hi) {
+      if (lo === low && hi === high) return false;
+      low = lo; high = hi; build();
+      if (lastState) render(lastState);
+      return true;
+    }
+    var api = {
+      render: render, sweep: sweep, sweepMany: sweepMany, inRange: inRange, setRange: setRange,
+      get low() { return low; }, get high() { return high; },
+      get LOW() { return low; }, get HIGH() { return high; },
+      /* 白鍵畫出來的寬度（像素） */
+      whiteWidth: function () { var n = 0; for (var k in keys) if (!keys[k].black) n++; return svg.getBoundingClientRect().width * (WW / (n * WW + 8)); }
+    };
+    build();
+    return api;
   }
 
   /* 依照調式資料組成 render 需要的狀態 */
@@ -141,5 +221,5 @@
   }
 
   window.JM = window.JM || {};
-  window.JM.keyboard = { create: create, stateFromInfo: stateFromInfo, LOW: LOW, HIGH: HIGH };
+  window.JM.keyboard = { create: create, stateFromInfo: stateFromInfo, rangeFor: rangeFor, whiteEnd: whiteEnd, isWhite: isWhite, LOW: LOW, HIGH: HIGH };
 })();
