@@ -25,6 +25,7 @@
       compareA: 'ionian',
       compareB: 'mixolydian',
       compareWhat: 'chord',   // chord | both
+      drawKind: 'current',    // 抽籤方式：current 目前主音 | review 累積複習
       prefs: {                // 拼法與和弦偏好（傳給 theory.js）
         gbBase: 'sharp',
         forceOriginal: {},
@@ -71,7 +72,8 @@
     direction: oneOf([1, -1]),
     compareA: oneOf(MODE_IDS),
     compareB: oneOf(MODE_IDS),
-    compareWhat: oneOf(['chord', 'both'])
+    compareWhat: oneOf(['chord', 'both']),
+    drawKind: oneOf(['current', 'review'])
   };
 
   /* 傳入任何東西（可能是壞掉的資料），回傳一份每個欄位都合法的資料。
@@ -123,15 +125,34 @@
     if (!isObj(d.ui)) { if (d.ui !== undefined) fix('ui'); d.ui = copy(DEFAULTS.ui); }
     if (typeof d.ui.homeTipDismissed !== 'boolean') { if (d.ui.homeTipDismissed !== undefined) fix('ui.homeTipDismissed'); d.ui.homeTipDismissed = false; }
 
-    // 第 2、3 版預留的欄位：先只檢查型別
-    d.progress = obj(d.progress, DEFAULTS.progress);
-    if (!Array.isArray(d.progress.unlocked)) { fix('progress.unlocked'); d.progress.unlocked = copy(DEFAULTS.progress.unlocked); }
-    d.progress.unlocked = d.progress.unlocked.filter(function (k) { return KEY_IDS.indexOf(k) >= 0; });
-    if (!d.progress.unlocked.length) d.progress.unlocked = copy(DEFAULTS.progress.unlocked);
-    if (!isObj(d.progress.checklist)) { fix('progress.checklist'); d.progress.checklist = {}; }
-    d.draws = obj(d.draws, DEFAULTS.draws);
-    if (!Array.isArray(d.draws.history)) { fix('draws.history'); d.draws.history = []; }
-    if (d.draws.history.length > 200) d.draws.history = d.draws.history.slice(-200);   // 只保留最近 200 筆
+    // 第 2 版：進度。解鎖一定是依順序的「前幾個」主音；以存檔中最後面的那個為準
+    if (!isObj(d.progress)) { if (d.progress !== undefined) fix('progress'); d.progress = copy(DEFAULTS.progress); }
+    var pg = d.progress;
+    if (!Array.isArray(pg.unlocked)) { if (pg.unlocked !== undefined) fix('progress.unlocked'); pg.unlocked = copy(DEFAULTS.progress.unlocked); }
+    var last = 0;
+    pg.unlocked.forEach(function (k) { var i = KEY_IDS.indexOf(k); if (i > last) last = i; });
+    var norm = KEY_IDS.slice(0, last + 1);
+    if (norm.join() !== pg.unlocked.join()) { fix('progress.unlocked'); pg.unlocked = norm; }
+    if (!isObj(pg.checklist)) { if (pg.checklist !== undefined) fix('progress.checklist'); pg.checklist = {}; }
+    Object.keys(pg.checklist).forEach(function (k) {
+      var c = pg.checklist[k];
+      if (KEY_IDS.indexOf(k) < 0 || !isObj(c)) { fix('progress.checklist.' + k); delete pg.checklist[k]; return; }
+      Object.keys(c).forEach(function (m) {
+        if (MODE_IDS.indexOf(m) < 0 || c[m] !== true) { fix('progress.checklist.' + k + '.' + m); delete c[m]; }
+      });
+      if (!Object.keys(c).length) delete pg.checklist[k];
+    });
+    // 第 2 版：抽籤紀錄 [{ t: 時間, key, mode, kind }]，只保留最近 200 筆
+    if (!isObj(d.draws)) { if (d.draws !== undefined) fix('draws'); d.draws = copy(DEFAULTS.draws); }
+    if (!Array.isArray(d.draws.history)) { if (d.draws.history !== undefined) fix('draws.history'); d.draws.history = []; }
+    var before = d.draws.history.length;
+    d.draws.history = d.draws.history.filter(function (h) {
+      return isObj(h) && isNum(h.t) && KEY_IDS.indexOf(h.key) >= 0 && MODE_IDS.indexOf(h.mode) >= 0;
+    });
+    if (d.draws.history.length !== before) fix('draws.history（移除 ' + (before - d.draws.history.length) + ' 筆壞掉的紀錄）');
+    d.draws.history.forEach(function (h) { if (h.kind !== 'current' && h.kind !== 'review') h.kind = 'current'; });
+    if (d.draws.history.length > 200) d.draws.history = d.draws.history.slice(-200);
+    // 第 3 版預留的欄位：先只檢查型別
     d.ear = obj(d.ear, DEFAULTS.ear);
     if (!isObj(d.ear.stats)) { fix('ear.stats'); d.ear.stats = {}; }
     if (!isObj(d.ear.confusions)) { fix('ear.confusions'); d.ear.confusions = {}; }

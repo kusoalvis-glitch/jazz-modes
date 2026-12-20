@@ -7,7 +7,7 @@
   'use strict';
   var T = JM.theory, store = JM.store, S = store.settings;
   var modules = [];
-  var listeners = { key: [], prefs: [], drone: [] };
+  var listeners = { key: [], prefs: [], drone: [], mode: [], progress: [] };
 
   /* ---------- 小工具 ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -22,6 +22,12 @@
     S.key = id; store.save();
     fire('key');
     droneRefreshNotes();
+  }
+  /* 參考卡目前的調式（也是循環的起點）。抽籤抽到時會一起設定 */
+  function setMode(id) {
+    if (!T.MODE_BY_ID[id] || S.mode === id) return;
+    S.mode = id; store.save();
+    fire('mode');
   }
   function setPrefs(mutator) { mutator(S.prefs); store.save(); fire('prefs'); fire('key'); }
   function keyLabel(id) { return T.keyLabel(id || S.key, S.prefs); }
@@ -188,6 +194,26 @@
     return b;
   };
 
+  /* 確認便利貼（例如「重設進度」）：回傳 Promise，按確定為 true */
+  ui.confirm = function (title, body, okLabel) {
+    return new Promise(function (resolve) {
+      var ov = document.createElement('div');
+      ov.className = 'overlay soft confirm';
+      ov.innerHTML = '<div class="paper sticky pink tip-note confirm-note" role="alertdialog" aria-modal="true">' +
+        '<div class="glue-fake"></div><div class="content"><p class="tip-big">' + esc(title) + '</p>' +
+        '<p class="small-note confirm-body">' + esc(body) + '</p><div class="confirm-btns">' +
+        '<button type="button" class="btn sticker" data-ok="0">取消</button>' +
+        '<button type="button" class="btn sticker danger" data-ok="1">' + esc(okLabel) + '</button></div></div></div>';
+      ov.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-ok]');
+        if (!b && e.target !== ov) return;
+        ov.remove();
+        resolve(!!b && b.dataset.ok === '1');
+      });
+      document.body.appendChild(ov);
+    });
+  };
+
   /* 拼法說明與切換鈕（同音異名） */
   ui.spellingNote = function (info) {
     var sp = info.spelling, k = T.KEY_BY_ID[info.keyId], html = '';
@@ -235,7 +261,7 @@
   function buildTabs() {
     var tabs = $('#tabs');
     modules.forEach(function (m, i) {
-      if (m.version > 1) return;     // 第 2、3 版的模組先不顯示
+      if (m.version > 2) return;     // 第 3 版的模組先不顯示
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tab tab-' + m.color; b.textContent = m.label; b.dataset.tab = m.id;
       b.setAttribute('role', 'tab');
@@ -365,9 +391,9 @@
 
   window.JM.registerModule = registerModule;
   window.JM.app = {
-    get settings() { return S; }, setKey: setKey, setPrefs: setPrefs, on: on, fire: fire, keyLabel: keyLabel,
+    get settings() { return S; }, setKey: setKey, setMode: setMode, setPrefs: setPrefs, on: on, fire: fire, keyLabel: keyLabel,
     droneToggle: droneToggle, droneSetTimbre: droneSetTimbre, droneRefreshNotes: droneRefreshNotes, droneNotes: droneNotes,
-    get current() { return current; }, esc: esc, $: $, $$: $$
+    get current() { return current; }, show: show, esc: esc, $: $, $$: $$
   };
   window.JM.ui = ui;
   window.JM.uiStrings = uiStrings;

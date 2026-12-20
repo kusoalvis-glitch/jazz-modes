@@ -265,6 +265,7 @@
      回歸測試（8～11）：在隱藏的 iframe 裡開啟真正的 App 來測
      ============================================================ */
   var STORE_KEY = 'jazzModes';
+  var TAB_COUNT = 6;     // 第 1 版 4 個分頁＋第 2 版的抽籤、進度
   var savedData = localStorage.getItem(STORE_KEY);     // 測完要還原使用者自己的資料
   function restoreData() {
     if (savedData === null) localStorage.removeItem(STORE_KEY); else localStorage.setItem(STORE_KEY, savedData);
@@ -329,7 +330,19 @@
     });
     if (!d.tilt || typeof d.tilt !== 'object') p.push('tilt');
     if (!d.ui || typeof d.ui.homeTipDismissed !== 'boolean') p.push('ui');
+    if (['current', 'review'].indexOf(s.drawKind) < 0) p.push('drawKind');
     if (!d.draws || !Array.isArray(d.draws.history) || d.draws.history.length > 200) p.push('draws.history');
+    else d.draws.history.forEach(function (h, i) {
+      if (!h || typeof h.t !== 'number' || keyIds.indexOf(h.key) < 0 || modeIds.indexOf(h.mode) < 0 || ['current', 'review'].indexOf(h.kind) < 0) p.push('draws.history[' + i + ']');
+    });
+    var pg = d.progress;
+    if (!pg || !Array.isArray(pg.unlocked) || !pg.unlocked.length || pg.unlocked.join() !== keyIds.slice(0, pg.unlocked.length).join()) p.push('progress.unlocked');
+    if (!pg || !pg.checklist || typeof pg.checklist !== 'object' || Array.isArray(pg.checklist)) p.push('progress.checklist');
+    else Object.keys(pg.checklist).forEach(function (k) {
+      var c = pg.checklist[k];
+      if (keyIds.indexOf(k) < 0 || !c || typeof c !== 'object') { p.push('progress.checklist.' + k); return; }
+      Object.keys(c).forEach(function (m) { if (modeIds.indexOf(m) < 0 || c[m] !== true) p.push('progress.checklist.' + k + '.' + m); });
+    });
     return p;
   }
   /* 各種不合法的存檔。keep：其他合法欄位要保留下來 */
@@ -348,7 +361,10 @@
     ['prefs 內容不合法', '{"settings":{"prefs":{"gbBase":"x","forceOriginal":"y","chords":{"dorian":"maj7","melodic":null}}}}', null],
     ['音量、方向、比較設定不合法', '{"settings":{"droneVol":-1,"demoVol":"loud","direction":0,"compareB":7,"compareWhat":3,"metronome":"yes","barsPerMode":0}}', null],
     ['tilt、ui 不合法', '{"tilt":"x","ui":null}', null],
-    ['抽籤紀錄超過 200 筆', '{"draws":{"history":' + JSON.stringify(Array.apply(null, Array(300)).map(function (_, i) { return i; })) + '}}', null]
+    ['抽籤紀錄超過 200 筆', '{"draws":{"history":' + JSON.stringify(Array.apply(null, Array(300)).map(function (_, i) { return { t: i, key: 'C', mode: 'ionian', kind: 'current' }; })) + '}}', null],
+    ['抽籤紀錄裡有壞掉的項目', '{"draws":{"history":[{"t":1,"key":"G","mode":"dorian","kind":"review"},5,{"t":"x","key":"C","mode":"ionian"},{"t":2,"key":"H","mode":"ionian"},{"t":3,"key":"D","mode":"aeolian","kind":"??"}]},"settings":{"key":"Bb"}}', { key: 'Bb' }],
+    ['進度資料不合法', '{"progress":{"unlocked":["C","D","X"],"checklist":{"C":{"ionian":true,"lydian":true,"dorian":"yes"},"H":{"ionian":true},"G":5}},"settings":{"drawKind":"all","key":"F"}}', { key: 'F' }],
+    ['進度為 null、抽籤紀錄是字串', '{"progress":null,"draws":"x","settings":{"bpm":66}}', { bpm: 66 }]
   ];
 
   /* ---------- 8. 儲存資料驗證 ---------- */
@@ -360,11 +376,11 @@
       chain = chain.then(function () {
         return openApp('', c[1]).then(function (fr) {
           var w = fr.contentWindow, doc = fr.contentDocument;
-          return waitFor(function () { return doc.querySelectorAll('.tab').length === 4 || !doc.getElementById('boot-error').classList.contains('hidden'); }, 5000, c[0])
+          return waitFor(function () { return doc.querySelectorAll('.tab').length === TAB_COUNT || !doc.getElementById('boot-error').classList.contains('hidden'); }, 5000, c[0])
             .then(function () {
               count++;
               if (!doc.getElementById('boot-error').classList.contains('hidden')) fails.push(c[0] + '：出現「資料有問題」便利貼（應該自動修好才對）');
-              if (doc.querySelectorAll('.tab').length !== 4) fails.push(c[0] + '：分頁沒有建立');
+              if (doc.querySelectorAll('.tab').length !== TAB_COUNT) fails.push(c[0] + '：分頁沒有建立');
               var probs = settingsProblems(w.JM.store.data);
               if (probs.length) fails.push(c[0] + '：修正後仍不合法：' + probs.join('、'));
               if (c[2]) Object.keys(c[2]).forEach(function (k) {
@@ -496,10 +512,202 @@
     }).catch(function (e) { if (fr) closeApp(fr); restoreData(); throw e; });
   });
 
-  /* ---------- 11. 播放時序與壞資料播放示範（需要按一下才能出聲） ---------- */
+  /* ---------- 11. 第 2 版：進度與抽籤（在 App 裡真的按按鈕） ---------- */
+  function progressData(unlocked, checklist, history, settings) {
+    return JSON.stringify({ progress: { unlocked: unlocked, checklist: checklist || {} }, draws: { history: history || [] }, settings: settings || {} });
+  }
+  function allSix() { var c = {}; T.MODES.forEach(function (m) { c[m.id] = true; }); return c; }
+  asyncTests.push(function () {
+    var div = section('11. 第 2 版：解鎖進度與抽籤');
+    var KEYS = T.KEYS.map(function (k) { return k.id; });
+    var groups = [];       // [名稱, 失敗清單, 項數]
+    function group(name, fn) {
+      return function () {
+        var fails = [], n = { c: 0 };
+        function check(ok, msg) { n.c++; if (!ok) fails.push(msg); }
+        return Promise.resolve(fn(check)).catch(function (e) { fails.push('執行錯誤：' + e.message); })
+          .then(function () { groups.push([name, fails, n.c]); });
+      };
+    }
+    function withApp(stored, fn) {
+      return openApp('', stored).then(function (fr) {
+        var w = fr.contentWindow, doc = fr.contentDocument;
+        return waitFor(function () { return doc.querySelectorAll('.tab').length === TAB_COUNT; }, 5000, '分頁建立')
+          .then(function () { doc.getElementById('start').classList.add('hidden'); return fn(w, doc); })
+          .then(function (v) { closeApp(fr); return v; }, function (e) { closeApp(fr); throw e; });
+      });
+    }
+    function q(doc, sel) { return doc.querySelector(sel); }
+    function drawN(w, doc, kind, n) {
+      doc.querySelector('.tab[data-tab=draw]').click();
+      q(doc, '#page-draw .seg [data-value=' + kind + ']').click();
+      var out = [];
+      for (var i = 0; i < n; i++) { q(doc, '#page-draw [data-act=draw]').click(); out.push(w.JM.store.data.draws.history.slice(-1)[0]); }
+      return out;
+    }
+
+    var steps = [
+      group('勾完 6 個才出現「解鎖下一個主音」，按了才解鎖（不會自動解鎖）', function (check) {
+        return withApp(undefined, function (w, doc) {
+          var d = w.JM.store.data;
+          doc.querySelector('.tab[data-tab=progress]').click();
+          check(d.progress.unlocked.join() === 'C', '剛開始應該只解鎖 C（實際：' + d.progress.unlocked.join() + '）');
+          var btns = doc.querySelectorAll('#page-progress .check-btn');
+          check(btns.length === 6, '練習清單應有 6 個調式（實際 ' + btns.length + '）');
+          for (var i = 0; i < 5; i++) {
+            btns[i].click();
+            check(!q(doc, '#page-progress [data-act=unlock]'), '只勾了 ' + (i + 1) + ' 個就出現解鎖按鈕');
+          }
+          btns[5].click();
+          check(!!q(doc, '#page-progress [data-act=unlock]'), '6 個都勾完，沒有出現解鎖按鈕');
+          check(d.progress.unlocked.join() === 'C', '勾完後自動解鎖了（應該要按按鈕才解鎖）');
+          q(doc, '#page-progress [data-act=unlock]').click();
+          check(d.progress.unlocked.join() === 'C,G', '按了解鎖按鈕後應解鎖 G（實際：' + d.progress.unlocked.join() + '）');
+          check(!q(doc, '#page-progress [data-act=unlock]'), '解鎖後按鈕應該消失（G 還沒勾）');
+          return sleep(300).then(function () {
+            var saved = JSON.parse(localStorage.getItem(STORE_KEY));
+            check(saved && saved.progress.unlocked.join() === 'C,G', '解鎖結果沒有存起來');
+          });
+        });
+      }),
+      group('解鎖後取消勾選不會重新上鎖；最後一個主音解鎖後不再出現按鈕', function (check) {
+        return withApp(progressData(['C', 'G'], { C: allSix() }), function (w, doc) {
+          var d = w.JM.store.data;
+          doc.querySelector('.tab[data-tab=progress]').click();
+          q(doc, '#page-progress .map-key[data-key=C]').click();
+          q(doc, '#page-progress .check-btn[data-mode=ionian]').click();
+          q(doc, '#page-progress .check-btn[data-mode=dorian]').click();
+          check(d.progress.checklist.C && !d.progress.checklist.C.ionian, '取消勾選沒有生效');
+          check(d.progress.unlocked.join() === 'C,G', '取消勾選後主音被重新上鎖了（' + d.progress.unlocked.join() + '）');
+          check(!q(doc, '#page-progress [data-act=unlock]'), '看舊主音時不應出現解鎖按鈕');
+          q(doc, '#page-progress .map-key[data-key=D]').click();
+          check(q(doc, '#page-progress [data-f=checkTitle]').textContent.indexOf('C') === 0, '按未解鎖的 D 不應切換練習清單');
+        }).then(function () {
+          var full = {}; KEYS.forEach(function (k) { full[k] = allSix(); });
+          return withApp(progressData(KEYS, full), function (w, doc) {
+            doc.querySelector('.tab[data-tab=progress]').click();
+            check(!q(doc, '#page-progress [data-act=unlock]'), '12 個都解鎖後不應再出現解鎖按鈕');
+            check(w.JM.practice.unlockNext(w.JM.store.data) === null, '12 個都解鎖後 unlockNext 應該不做事');
+          });
+        });
+      }),
+      group('「重設進度」：取消不動；確定後只剩 C、勾選清空、抽籤紀錄保留', function (check) {
+        var hist = [{ t: 1, key: 'G', mode: 'dorian', kind: 'current' }];
+        return withApp(progressData(['C', 'G', 'D'], { C: allSix(), G: allSix(), D: { ionian: true } }, hist), function (w, doc) {
+          var d = w.JM.store.data;
+          doc.querySelector('.tab[data-tab=progress]').click();
+          q(doc, '#page-progress [data-act=reset-progress]').click();
+          var cancel = q(doc, '.overlay.confirm [data-ok="0"]');
+          check(!!cancel, '按「重設進度」沒有跳出確認便利貼');
+          if (cancel) cancel.click();
+          return sleep(50).then(function () {
+            check(d.progress.unlocked.join() === 'C,G,D', '按取消後進度被改了');
+            check(!q(doc, '.overlay.confirm'), '按取消後確認便利貼沒有關掉');
+            q(doc, '#page-progress [data-act=reset-progress]').click();
+            q(doc, '.overlay.confirm [data-ok="1"]').click();
+            return sleep(50);
+          }).then(function () {
+            check(d.progress.unlocked.join() === 'C', '重設後應只剩 C（實際：' + d.progress.unlocked.join() + '）');
+            check(Object.keys(d.progress.checklist).length === 0, '重設後勾選沒有清空');
+            check(d.draws.history.length === 1, '重設進度不應刪除抽籤紀錄');
+            check(q(doc, '#page-progress [data-f=checkTitle]').textContent.indexOf('C') === 0, '重設後練習清單應回到 C');
+          });
+        });
+      }),
+      group('未解鎖的主音不會被抽到，但其他分頁仍可選全部 12 個主音', function (check) {
+        var unl = KEYS.slice(0, 5);
+        return withApp(progressData(unl, {}), function (w, doc) {
+          var cur = drawN(w, doc, 'current', 60), rev = drawN(w, doc, 'review', 300);
+          check(cur.every(function (e) { return e.key === 'Bb'; }), '「目前主音」抽到了 B♭ 以外的主音：' + cur.map(function (e) { return e.key; }).filter(function (k) { return k !== 'Bb'; }).join(','));
+          var bad = rev.filter(function (e) { return unl.indexOf(e.key) < 0; });
+          check(!bad.length, '累積複習抽到未解鎖的主音：' + bad.map(function (e) { return e.key; }).join(','));
+          var seen = {}; rev.forEach(function (e) { seen[e.key + e.mode] = 1; });
+          check(Object.keys(seen).length === 30, '累積複習 300 次應該抽遍 5×6＝30 種組合（實際 ' + Object.keys(seen).length + ' 種）');
+          check(q(doc, '#page-draw [data-f=few]').textContent === '', '已解鎖 5 個主音時不應顯示「解鎖更多主音」提示');
+          var keyBtns = doc.querySelectorAll('#page-drone .key-row .key');
+          check(keyBtns.length === 12 && Array.prototype.every.call(keyBtns, function (b) { return !b.disabled; }), '持續音分頁應有 12 個可以按的主音');
+          q(doc, '#page-drone .key-row .key[data-key=Gb]').click();
+          check(w.JM.store.settings.key === 'Gb', '在持續音分頁選未解鎖的 F♯/G♭ 沒有成功');
+          doc.querySelector('.tab[data-tab=reference]').click();
+          q(doc, '#page-reference .key-chip').click();
+          var pop = doc.querySelectorAll('.popover.keys .btn');
+          check(pop.length === 12, '參考卡的主音選單應有 12 個（實際 ' + pop.length + '）');
+          w.JM.ui.closePopover();
+        });
+      }),
+      group('累積複習：少於 3 個主音時從已解鎖的抽，並顯示提示', function (check) {
+        return withApp(progressData(['C', 'G']), function (w, doc) {
+          var rev = drawN(w, doc, 'review', 120);
+          check(rev.every(function (e) { return e.key === 'C' || e.key === 'G'; }), '抽到 C、G 以外的主音');
+          check(rev.some(function (e) { return e.key === 'C'; }) && rev.some(function (e) { return e.key === 'G'; }), 'C 和 G 都應該抽得到');
+          check(q(doc, '#page-draw [data-f=few]').textContent === '解鎖更多主音後才會進入累積複習模式', '沒有顯示「解鎖更多主音後才會進入累積複習模式」');
+        }).then(function () {
+          return withApp(progressData(['C']), function (w, doc) {
+            var rev = drawN(w, doc, 'review', 30);
+            check(rev.every(function (e) { return e.key === 'C'; }), '只解鎖 C 時累積複習抽到其他主音');
+            check(q(doc, '#page-draw [data-f=few]').textContent !== '', '只解鎖 C 時也要顯示提示');
+            q(doc, '#page-draw .seg [data-value=current]').click();
+            check(q(doc, '#page-draw [data-f=few]').textContent === '', '「目前主音」模式不應顯示提示');
+          });
+        });
+      }),
+      group('抽到的組合會設定全域主音與調式，其他分頁跟著換；不會連續抽到同一個', function (check) {
+        return withApp(progressData(KEYS.slice(0, 8), {}, [], { key: 'C', mode: 'ionian' }), function (w, doc) {
+          var S = w.JM.store.settings, prev = null, repeats = 0;
+          for (var i = 0; i < 40; i++) {
+            var e = drawN(w, doc, i % 2 ? 'review' : 'current', 1)[0];
+            if (prev && prev.key === e.key && prev.mode === e.mode && e.kind === prev.kind) repeats++;
+            prev = e;
+            if (S.key !== e.key || S.mode !== e.mode) { check(false, '抽到 ' + e.key + ' ' + e.mode + '，但全域是 ' + S.key + ' ' + S.mode); break; }
+          }
+          check(true, '');
+          var cur = drawN(w, doc, 'current', 80), rep = 0;
+          for (var k = 1; k < cur.length; k++) if (cur[k].mode === cur[k - 1].mode) rep++;
+          check(rep === 0, '「目前主音」連續抽到同一個組合 ' + rep + ' 次');
+          var last = cur[cur.length - 1];
+          var title = w.JM.theory.modeInfo(last.key, last.mode, S.prefs).title;
+          doc.querySelector('.tab[data-tab=reference]').click();
+          check(doc.getElementById('page-reference').innerText.indexOf(title) >= 0, '參考卡沒有跟著換成 ' + title);
+          q(doc, '.tab[data-tab=cycle]').click();
+          check(q(doc, '#page-cycle [data-f=title]').textContent === title, '循環的起點沒有跟著換成 ' + title);
+          q(doc, '.tab[data-tab=drone]').click();
+          var tonic = w.JM.theory.modeInfo(last.key, 'ionian', S.prefs).notes[0].name;
+          check(q(doc, '#page-drone [data-f=tonic]').textContent === tonic, '持續音分頁的主音沒有跟著換成 ' + tonic);
+          q(doc, '.tab[data-tab=draw]').click();
+          q(doc, '#page-draw [data-go=reference]').click();
+          check(w.JM.app.current === 'reference', '「看參考卡」沒有切到參考卡');
+        });
+      }),
+      group('抽籤紀錄最多保留 200 筆（最舊的先刪）', function (check) {
+        var hist = [];
+        for (var i = 0; i < 199; i++) hist.push({ t: 1000 + i, key: 'C', mode: T.MODES[i % 6].id, kind: 'current' });
+        return withApp(progressData(['C'], {}, hist), function (w, doc) {
+          var h = w.JM.store.data.draws.history;
+          check(h.length === 199, '載入 199 筆後應有 199 筆（實際 ' + h.length + '）');
+          drawN(w, doc, 'current', 1);
+          check(w.JM.store.data.draws.history.length === 200, '抽 1 次後應為 200 筆');
+          drawN(w, doc, 'current', 5);
+          h = w.JM.store.data.draws.history;
+          check(h.length === 200, '超過後應維持 200 筆（實際 ' + h.length + '）');
+          check(h[0].t === 1005, '應該刪掉最舊的 5 筆（第一筆時間：' + h[0].t + '）');
+          check(h[199].t > 100000, '最新一筆應該是剛抽的');
+          check(q(doc, '#page-draw [data-f=histCount]').textContent.indexOf('共 200 筆') === 0, '畫面上的筆數不對');
+          return sleep(300).then(function () {
+            check(JSON.parse(localStorage.getItem(STORE_KEY)).draws.history.length === 200, '存檔裡不是 200 筆');
+          });
+        });
+      })
+    ];
+    return steps.reduce(function (p, s) { return p.then(s); }, Promise.resolve()).then(function () {
+      restoreData();
+      groups.forEach(function (g) { report(div, g[0], g[1], g[2]); });
+    }, function (e) { restoreData(); throw e; });
+  });
+
+  /* ---------- 12. 播放時序與壞資料播放示範（需要按一下才能出聲） ---------- */
   var audioDiv;
   asyncTests.push(function () {
-    audioDiv = section('11. 播放時序（循環開頭不錯拍）與壞資料下播放示範');
+    audioDiv = section('12. 播放時序（循環開頭不錯拍）與壞資料下播放示範');
     audioDiv.innerHTML = '<p>瀏覽器規定要先按一下才能出聲。按下面的按鈕開始（約 2 分鐘，會發出聲音）。</p>' +
       '<button type="button" id="audio-run" style="font:inherit;font-size:22px;padding:12px 26px">▶ 開始聲音測試</button>' +
       '<p id="audio-status"></p><div id="audio-frame"></div>';
@@ -512,7 +720,7 @@
     var holder = document.getElementById('audio-frame');
     return openApp(query, stored, holder).then(function (fr) {
       var w = fr.contentWindow, doc = fr.contentDocument;
-      return waitFor(function () { return doc.querySelectorAll('.tab').length === 4 && !doc.getElementById('start-btn').disabled; }, 15000, '鋼琴音色載入')
+      return waitFor(function () { return doc.querySelectorAll('.tab').length === TAB_COUNT && !doc.getElementById('start-btn').disabled; }, 15000, '鋼琴音色載入')
         .then(function () { return w.JM.audio.start(); })
         .then(function () { return waitFor(function () { return w.Tone.getContext().state === 'running'; }, 3000, '聲音啟動（瀏覽器可能擋住自動出聲）'); })
         .then(function () { doc.getElementById('start').classList.add('hidden'); return fr; },
@@ -612,7 +820,7 @@
     o.className = 'summary ' + (totalFail ? 'fail' : 'pass');
     var waiting = document.getElementById('audio-run') && !document.getElementById('audio-run').disabled;
     o.textContent = totalFail ? '❌ 有 ' + totalFail + ' 組測試失敗'
-      : '✅ 全部 ' + totalPass + ' 組測試通過' + (waiting ? '（第 11 項聲音測試要按按鈕才會跑）' : '');
+      : '✅ 全部 ' + totalPass + ' 組測試通過' + (waiting ? '（第 12 項聲音測試要按按鈕才會跑）' : '');
   }
   asyncTests.reduce(function (p, fn) {
     return p.then(fn).catch(function (e) { totalFail++; out.insertAdjacentHTML('beforeend', '<p class="fail">❌ 測試執行錯誤：' + esc(e && e.message || e) + '</p>'); });

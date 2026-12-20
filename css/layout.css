@@ -122,6 +122,56 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
   padding: 28px 22px 12px; cursor: pointer;
 }
 
+/* 沒有按鈕的第二列不佔空間（抽籤、進度只有一列） */
+.row:empty { display: none; }
+
+/* ---------- 第 2 版：進度 ---------- */
+.w-map { width: 548px; }
+.w-check { width: 440px; }
+.w-rules { width: 548px; }
+.key-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 8px; }
+.btn.map-key { flex-direction: column; gap: 2px; min-height: 84px; padding: 4px 0; font-size: 24px; background: var(--st-mint); }
+.btn.map-key[data-key="Gb"] .mk-name { font-size: 17px; line-height: 1.05; }
+.mk-state { font-size: 14px; color: var(--ink-soft); }
+.btn.map-key.latest { background: var(--st-yellow); }
+.btn.map-key.active { outline: 3px solid var(--pen-blue); outline-offset: 2px; }
+.btn.map-key.locked { background: #eee9dc; border-style: dashed; box-shadow: none; }
+.btn.map-key.locked:disabled { opacity: 0.55; }
+.check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 6px; }
+.btn.check-btn { justify-content: flex-start; gap: 12px; min-height: 64px; padding: 0 12px; font-size: 20px; text-align: left; }
+.check-box { position: relative; width: 26px; height: 26px; border: 2.5px solid var(--ink); border-radius: 4px 6px 3px 7px; flex: none; }
+.check-btn.on .check-box::after {    /* 手寫打勾 */
+  content: ''; position: absolute; left: 5px; top: -6px; width: 11px; height: 22px;
+  border: solid var(--pen-red); border-width: 0 4px 4px 0; transform: rotate(40deg);
+}
+.check-btn.on { background: #fff6c8; }
+.check-txt { display: flex; flex-direction: column; line-height: 1.1; }
+.check-chord { font-size: 15px; color: var(--ink-soft); }
+.unlock-area { min-height: 72px; display: flex; align-items: center; }
+.btn.unlock-btn { background: var(--st-pink); font-size: 23px; padding: 0 20px; }
+.unlocked-msg { font-size: 30px; transform: rotate(-2deg); }
+.rules { margin: 6px 0 0; padding-left: 24px; font-size: 18px; line-height: 1.55; }
+.btn.danger { background: var(--st-pink); }
+
+/* ---------- 第 2 版：抽籤 ---------- */
+.w-result { width: 480px; }
+.w-result .title { font-size: 58px; margin: 4px 0; }
+.w-draw-set { width: 520px; }
+.w-history { width: 520px; }
+.draw-go { display: flex; gap: 10px; margin-top: 10px; }
+.btn.draw-btn { min-width: 240px; background: var(--tab-orange); }
+.draw-history { list-style: none; margin: 4px 0 0; padding: 0; }
+.draw-history li { display: grid; grid-template-columns: 112px 1fr 56px; align-items: baseline; gap: 8px; font-size: 20px; line-height: 1.6;
+  border-bottom: 1px dashed rgba(43, 43, 51, 0.18); }
+.dh-time { font-size: 15px; color: var(--ink-soft); }
+.dh-kind { font-size: 15px; color: var(--ink-soft); text-align: right; }
+.dh-empty { color: var(--ink-soft); }
+
+/* 確認便利貼 */
+.confirm-note { z-index: 1; }
+.confirm-body { font-size: 18px; color: var(--ink); }
+.confirm-btns { display: flex; justify-content: center; gap: 14px; margin-top: 12px; }
+
 /* 直向：請轉成橫向 */
 .rotate-hint { display: none; }
 @media (orientation: portrait) {
