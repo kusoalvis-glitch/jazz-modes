@@ -1,0 +1,29 @@
+/* 字型全部放在 fonts/ 資料夾，離線也能用。
+   JM Music 只負責 ♭ ♯ ♮ 𝄫 𝄪 五個符號，放在每組字型的最前面，確保符號不會變成方塊。 */
+@font-face {
+  font-family: 'JM Music';
+  src: url('../fonts/NotoMusic-subset.woff2') format('woff2');
+  unicode-range: U+266D-266F, U+1D12A-1D12B;
+  size-adjust: 140%;           /* Noto Music 的符號原本偏小，放大讓音名一眼看清 */
+  ascent-override: 60%;
+  font-display: block;
+}
+@font-face {
+  font-family: 'JM Hand';
+  src: url('../fonts/PatrickHand.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JM Title';
+  src: url('../fonts/Caveat.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JM WenKai';
+  src: url('../fonts/LXGWWenKaiTC-subset.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  --f-ui: 'JM Music', 'JM Hand', 'JM WenKai', 'PingFang TC', sans-serif;
+  --f-title: 'JM Music', 'JM Title', 'JM WenKai', 'PingFang TC', sans-serif;
+}

@@ -1,0 +1,28 @@
+/* ============================================================
+   motion.css — 動畫只用 transform 與 opacity
+   掉落：每張 320ms，最多 5 張、每張錯開 70ms → 全部在 0.6 秒內結束
+   ============================================================ */
+@keyframes jm-drop {
+  0%   { transform: translateY(-110px); opacity: 0; }
+  55%  { transform: translateY(7px);    opacity: 1; }
+  78%  { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+@keyframes jm-fade { from { opacity: 0.35; } to { opacity: 1; } }
+@keyframes jm-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes jm-slap {
+  0%   { transform: translateY(-30px) rotate(-6deg) scale(1.35); opacity: 0; }
+  60%  { transform: translateY(3px) rotate(-1deg) scale(0.97); opacity: 1; }
+  100% { transform: rotate(-2deg) scale(1); opacity: 1; }
+}
+
+.drop.drop-in { animation: jm-drop 320ms cubic-bezier(0.25, 0.8, 0.35, 1) both; }
+.drop.fade-in { animation: jm-fade 160ms ease-out both; }
+.item.resetting .drop { animation: jm-fade 260ms ease-out both; }
+.preview.slap .preview-note { animation: jm-slap 260ms cubic-bezier(0.3, 0.9, 0.4, 1.2) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .drop.drop-in, .drop.fade-in, .item.resetting .drop, .preview.slap .preview-note { animation: none !important; }
+  .kb-mark.diff .kb-red { animation-duration: 2.4s; }
+  .btn, .tab, .drop { transition: none !important; }
+}

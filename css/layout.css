@@ -1,0 +1,127 @@
+/* ============================================================
+   layout.css — 橫向版面：上方分頁、中間桌面（便利貼與鍵盤卡）、下方按鈕列
+   ============================================================ */
+body {
+  display: grid;
+  grid-template-rows: 70px 1fr;
+  height: 100vh; height: 100dvh;
+  padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(84px + env(safe-area-inset-left));
+  box-sizing: border-box;
+}
+.topbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-width: 0; }
+.tabs { display: flex; align-items: flex-end; gap: 6px; height: 100%; }
+.eraser { margin-bottom: 4px; font-size: 18px; padding: 0 14px; }
+
+#pages { position: relative; min-height: 0; border-top: 2px solid rgba(43, 43, 51, 0.35); }
+.page { display: none; position: absolute; inset: 0; grid-template-rows: 1fr auto; }
+.page.active { display: grid; }
+.desk { position: relative; margin: 10px 0 4px; min-height: 0; }
+.controls {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 0 calc(10px + env(safe-area-inset-bottom));
+  border-top: 2px dashed rgba(43, 43, 51, 0.22);
+}
+.row { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 72px; flex-wrap: nowrap; }
+.key-row, .mode-row { display: flex; gap: 8px; }
+.btn.key { width: 70px; padding: 0; font-size: 24px; }
+.btn.key[data-key="Gb"] { font-size: 17px; line-height: 1.05; }
+.btn.mode { padding: 0 14px; font-size: 20px; }
+.key-chip, .mode-chip { font-size: 22px; }
+
+/* 便利貼與紙卡 */
+.item { position: absolute; z-index: 1; }
+.item.dragging .drop { transform: scale(1.045); }
+.item.dragging .paper { box-shadow: 0 4px 8px rgba(0, 0, 0, 0.18), 0 18px 32px rgba(60, 50, 30, 0.28); }
+.drop { transition: transform 0.14s ease-out; }
+.item.playing .paper { box-shadow: 0 0 0 4px rgba(255, 115, 165, 0.55), 0 6px 14px rgba(60, 50, 30, 0.14); }
+
+.w-info { width: 300px; }
+.w-settings { width: 350px; }
+.w-settings-s { width: 300px; }
+.w-kb { width: 600px; }
+.kbcard { padding: 22px 14px 12px; }
+.w-ref-info { width: 390px; }
+.w-ref-chord { width: 240px; }
+.w-ref-char { width: 330px; }
+.w-cmp { width: 340px; }
+.w-explain { width: 360px; }
+.w-now { width: 450px; }
+.w-counter { width: 190px; }
+
+/* 設定卡片裡的控制項 */
+.ctl { display: grid; grid-template-columns: 92px 1fr 74px; align-items: center; gap: 8px; min-height: 52px; font-size: 18px; }
+.ctl-label { font-size: 17px; color: var(--ink-soft); }
+.ctl-val { font-size: 18px; text-align: right; }
+.seg { display: flex; gap: 8px; margin: 4px 0 8px; }
+.seg .btn { flex: 1; padding: 0 10px; font-size: 20px; }
+.seg.disabled { opacity: 0.4; pointer-events: none; }
+.mini-seg { margin-top: 8px; }
+.mini-seg .btn { flex: 0 0 auto; }
+.row .seg { margin: 0; }
+.row .seg .btn { flex: 0 0 auto; }
+.pad-status { font-size: 15px; color: var(--pen-red); min-height: 4px; }
+.stepper { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
+.stepper .btn { font-size: 26px; padding: 0; width: 64px; }
+.stepper-val { font-size: 30px; min-width: 34px; text-align: center; }
+.stepper .ctl-label { white-space: nowrap; }
+
+/* 滑桿：大一點方便手指拖 */
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; margin: 0; touch-action: pan-y; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; background: repeating-linear-gradient(90deg, var(--ink) 0 6px, transparent 6px 9px); border-radius: 3px; opacity: 0.7; }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 32px; height: 32px; margin-top: -13px; border-radius: 50%;
+  background: #ffe680; border: 2.5px solid var(--ink); box-shadow: 1px 2px 0 var(--ink);
+}
+input[type=range]::-moz-range-track { height: 6px; background: var(--ink); opacity: 0.6; border-radius: 3px; }
+input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #ffe680; border: 2.5px solid var(--ink); }
+
+/* 對比說明 */
+.explain { margin-top: 4px; }
+.ex-head { font-size: 22px; margin-bottom: 4px; }
+.ex-count { font-size: 20px; }
+.ex-line { margin: 4px 0; }
+.ex-big { display: block; font-size: 40px; line-height: 1.15; }
+.ex-small { display: block; font-size: 18px; }
+
+/* 循環：拍點 */
+.beats { display: flex; gap: 12px; margin-top: 8px; }
+.beats i { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--ink); box-sizing: border-box; }
+.beats i.on { background: var(--pen-blue); }
+.beats i.down { background: var(--pen-red); }
+
+/* 預告大便利貼：貼在畫面最上方（分頁與橡皮擦之間的空白），不遮住任何便利貼 */
+.preview { position: fixed; top: calc(2px + env(safe-area-inset-top)); right: calc(180px + env(safe-area-inset-right)); z-index: 400; pointer-events: none; }
+.preview-note {
+  transform: rotate(-2deg); white-space: nowrap; font-size: 31px; padding: 24px 22px 8px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18), 0 16px 30px rgba(60, 50, 30, 0.2);
+}
+/* 浮動選單 */
+.popover { position: fixed; z-index: 1000; display: grid; gap: 8px; padding: 30px 14px 14px; }
+.popover.keys { grid-template-columns: repeat(6, 72px); }
+.popover.keys .btn { padding: 0; font-size: 20px; }
+.popover.modes { grid-template-columns: repeat(3, auto); }
+
+/* 開始畫面、提醒、更新 */
+.overlay { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center;
+  background-color: rgba(251, 247, 236, 0.94); }
+.overlay.soft { background-color: rgba(43, 43, 51, 0.18); }
+.hidden { display: none !important; }
+.start-card { width: 520px; text-align: center; padding: 40px 36px 26px; }
+.start-card h1 { font-family: var(--f-title); font-size: 50px; margin: 0; }
+.progress { height: 16px; border: 2.5px solid var(--ink); border-radius: 10px 6px 12px 5px; margin: 20px 10px 6px; overflow: hidden; }
+.progress-bar { height: 100%; background: var(--hl-yellow); transform: scaleX(0); transform-origin: left center; transition: transform 0.2s ease-out; }
+.start-btn { margin: 10px 0 8px; min-width: 220px; }
+.tip-note { width: 470px; transform: rotate(-1.5deg); padding: 34px 28px 22px; text-align: center; }
+.tip-big { font-size: 28px; margin: 0 0 8px; line-height: 1.35; }
+.update-note {
+  position: fixed; right: 210px; top: 6px; z-index: 1200; transform: rotate(-2deg);
+  font-family: var(--f-ui); font-size: 22px; color: var(--ink); border: none; min-height: 64px;
+  padding: 28px 22px 12px; cursor: pointer;
+}
+
+/* 直向：請轉成橫向 */
+.rotate-hint { display: none; }
+@media (orientation: portrait) {
+  .rotate-hint { display: flex; position: fixed; inset: 0; z-index: 3000; align-items: center; justify-content: center; background: var(--paper); }
+  .rotate-hint .sticky { font-size: 34px; padding: 40px 40px 26px; transform: rotate(-2deg); }
+}

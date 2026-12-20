@@ -1,0 +1,195 @@
+/* ============================================================
+   paper.css — 紙本筆記本風格：紙張、活頁孔、索引標籤、便利貼、膠帶、筆的效果、按鈕
+   ============================================================ */
+:root {
+  --paper: #fbf7ec;
+  --line: #c9dcee;
+  --margin-red: #e9a5a5;
+  --ink: #2b2b33;
+  --ink-soft: #6b6458;
+  --pen-blue: #2f4fa8;
+  --pen-red: #cf3a2e;
+  --hl-yellow: rgba(255, 224, 60, 0.62);
+  --hl-pink: rgba(255, 115, 165, 0.5);
+  --st-yellow: #fff2a1;
+  --st-pink: #ffd7e4;
+  --st-mint: #cdf1dd;
+  --st-blue: #d4e8fb;
+  --tab-yellow: #ffe27a;
+  --tab-pink: #ffb6cb;
+  --tab-mint: #a3e4c1;
+  --tab-blue: #acd3f5;
+  --card: #fffef8;
+  --tape: rgba(236, 223, 181, 0.88);
+}
+
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--f-ui);
+  color: var(--ink);
+  background-color: var(--paper);
+  /* 紅色邊線＋淡藍橫線，全部用 CSS 畫，不用圖片 */
+  background-image:
+    linear-gradient(90deg, transparent 70px, var(--margin-red) 70px, var(--margin-red) 72px, transparent 72px),
+    repeating-linear-gradient(180deg, transparent 0 31px, var(--line) 31px 32px);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+}
+
+/* 活頁孔 */
+.binder { position: fixed; left: 20px; top: 0; bottom: 0; width: 30px; pointer-events: none; }
+.binder i {
+  position: absolute; left: 0; width: 28px; height: 28px; border-radius: 50%;
+  background: #e6dfcd; box-shadow: inset 2px 3px 4px rgba(0, 0, 0, 0.22), 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.binder i:nth-child(1) { top: 18%; } .binder i:nth-child(2) { top: 50%; } .binder i:nth-child(3) { top: 82%; }
+
+/* 活頁夾索引標籤 */
+.tab {
+  font-family: var(--f-ui); font-size: 24px; color: var(--ink);
+  min-height: 58px; min-width: 112px; padding: 0 24px;
+  border: 2px solid rgba(43, 43, 51, 0.55); border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  transform: translateY(10px);
+  opacity: 0.82;
+  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.06);
+  transition: transform 0.15s ease-out, opacity 0.15s;
+  cursor: pointer;
+}
+.tab.active { transform: translateY(0); opacity: 1; box-shadow: 0 -3px 6px rgba(0, 0, 0, 0.12); font-weight: bold; }
+.tab-yellow { background: var(--tab-yellow); } .tab-pink { background: var(--tab-pink); }
+.tab-mint { background: var(--tab-mint); } .tab-blue { background: var(--tab-blue); }
+
+/* ---------- 紙張 ---------- */
+.paper {
+  position: relative;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 14px rgba(60, 50, 30, 0.12);
+  transition: box-shadow 0.15s;
+}
+.sticky { padding: 30px 18px 14px; border-radius: 2px 2px 10px 2px; }
+.sticky.yellow { background: var(--st-yellow); } .sticky.pink { background: var(--st-pink); }
+.sticky.mint { background: var(--st-mint); } .sticky.blue { background: var(--st-blue); }
+.card {
+  background: var(--card);
+  padding: 30px 16px 14px;
+  border-radius: 3px;
+  background-image: linear-gradient(180deg, transparent 22px, rgba(233, 165, 165, 0.7) 22px, rgba(233, 165, 165, 0.7) 24px, transparent 24px);
+}
+
+/* 黏膠條：外觀細，觸控範圍 46px 高 */
+.glue, .glue-fake {
+  position: absolute; left: 0; right: 0; top: 0; height: 20px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.02));
+}
+.glue { cursor: grab; touch-action: none; }
+.glue::before { content: ''; position: absolute; left: 0; right: 0; top: -16px; height: 46px; }
+.glue::after {      /* 提示可以抓的三條小線 */
+  content: ''; position: absolute; left: 50%; top: 7px; width: 34px; height: 7px; margin-left: -17px;
+  background: repeating-linear-gradient(180deg, rgba(43, 43, 51, 0.28) 0 1.5px, transparent 1.5px 3px);
+  border-radius: 2px;
+}
+
+/* 膠帶：外觀 26px 高，觸控範圍 48px 高（外層透明，內層才是膠帶） */
+.tape {
+  position: absolute; top: -24px; width: 98px; height: 48px; z-index: 2;
+  cursor: grab; touch-action: none;
+}
+.tape::before {
+  content: ''; position: absolute; left: 5px; right: 5px; top: 11px; height: 26px;
+  background: var(--tape);
+  clip-path: polygon(0 8%, 6% 0, 12% 10%, 18% 0, 24% 8%, 100% 0, 100% 100%, 92% 90%, 86% 100%, 80% 92%, 74% 100%, 0 100%);
+}
+.tape-l { left: 10px; transform: rotate(-5deg); }
+.tape-r { right: 10px; transform: rotate(4deg); }
+.overlay .tape { cursor: default; }
+/* ---------- 按鈕：手繪圓角貼紙 ---------- */
+.btn {
+  font-family: var(--f-ui); color: var(--ink);
+  min-height: 64px; min-width: 64px; padding: 0 18px;
+  font-size: 22px; line-height: 1.1;
+  background: #fffdf6;
+  border: 2.5px solid var(--ink);
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  box-shadow: 2px 3px 0 rgba(43, 43, 51, 0.85);
+  transition: transform 0.07s ease-out, box-shadow 0.07s ease-out, background-color 0.12s;
+  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  touch-action: manipulation;
+}
+.btn:active:not(:disabled) { transform: translate(2px, 3px) scale(0.97); box-shadow: 0 0 0 rgba(43, 43, 51, 0.85); background-color: #f3ecd8; }
+.btn.active { background: #ffe680; }
+.btn:disabled { opacity: 0.38; cursor: default; }
+.btn.big { min-height: 72px; font-size: 26px; padding: 0 30px; }
+.btn.mini { min-height: 48px; min-width: 48px; font-size: 17px; padding: 0 12px; box-shadow: 1.5px 2px 0 rgba(43, 43, 51, 0.85); }
+.btn small { font-size: 15px; color: var(--ink-soft); }
+.play-btn.active, .drone-btn.active { background: #ffd0c4; }
+.caret { display: inline-block; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid var(--ink); margin-left: 2px; }
+
+/* 圖示（純 CSS） */
+.ico { display: inline-block; flex: none; }
+.ico.play { width: 0; height: 0; border-top: 11px solid transparent; border-bottom: 11px solid transparent; border-left: 17px solid var(--ink); }
+.ico.stop { width: 17px; height: 17px; background: var(--ink); border-radius: 2px; }
+.ico.chord { width: 18px; height: 18px; background: repeating-linear-gradient(180deg, var(--ink) 0 4px, transparent 4px 7px); border-radius: 2px; }
+
+/* 橡皮擦 */
+.eraser-ico {
+  display: inline-block; width: 34px; height: 18px; transform: rotate(-18deg);
+  background: linear-gradient(90deg, #f6a6b9 0 58%, #8fb8e8 58% 100%);
+  border: 2px solid var(--ink); border-radius: 4px;
+}
+
+/* ---------- 文字 ---------- */
+.content { position: relative; }
+.label { font-size: 16px; color: var(--ink-soft); letter-spacing: 1px; }
+.huge { font-size: 92px; line-height: 1; margin: 2px 0 6px; }
+.title { font-family: var(--f-title); font-size: 40px; line-height: 1.05; font-weight: 700; }
+.title-s { font-family: var(--f-title); font-size: 30px; line-height: 1.1; font-weight: 700; }
+.sub { font-size: 18px; color: var(--ink-soft); min-height: 4px; }
+.big { font-size: 46px; line-height: 1.1; margin: 2px 0; }
+.big-s { font-size: 30px; }
+.line { font-size: 21px; line-height: 1.4; }
+.line.small, .small { font-size: 17px; }
+.small-note { font-size: 15px; color: var(--ink-soft); margin: 6px 0; line-height: 1.4; }
+.pen-red { color: var(--pen-red); }
+.char-big { font-size: 28px; background: linear-gradient(transparent 35%, var(--hl-yellow) 35%, var(--hl-yellow) 90%, transparent 90%); padding: 0 4px; }
+.spell { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
+.spell .small-note { margin: 0; }
+.card-title { font-size: 18px; color: var(--ink-soft); margin: 0 0 6px; }
+
+/* 音名＋級數格子 */
+.note-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 10px 0 4px; text-align: center; }
+.ng-cell { position: relative; padding: 2px 0; }
+.ng-note { display: block; font-size: 31px; line-height: 1.15; position: relative; z-index: 1; }
+.ng-deg { display: block; font-size: 18px; color: var(--ink-soft); }
+.ng-cell.char::before {       /* 黃色螢光筆塗在特徵音上 */
+  content: ''; position: absolute; left: 2px; right: 2px; top: 6px; height: 30px;
+  background: var(--hl-yellow); border-radius: 6px 3px 7px 2px; transform: rotate(-2deg);
+}
+.ng-cell.red .ng-note { color: var(--pen-red); }
+.ng-cell.red::after {        /* 紅筆圈 */
+  content: ''; position: absolute; left: 0; right: 0; top: 2px; height: 40px;
+  border: 2.5px solid var(--pen-red); border-radius: 50% 46% 52% 44%; transform: rotate(-4deg);
+}
+.note-grid.compact .ng-note { font-size: 25px; }
+.note-grid.compact .ng-deg { font-size: 15px; }
+.note-grid.compact .ng-cell.char::before { height: 24px; }
+.note-grid.compact .ng-cell.red::after { height: 33px; }
+
+/* 鍵盤 */
+.kb { display: block; width: 100%; height: auto; overflow: visible; }
+.kb-white { fill: #fffef8; stroke: #33333a; stroke-width: 1.6; stroke-linejoin: round; }
+.kb-black { fill: #2e2e36; stroke: #18181d; stroke-width: 1.2; }
+.kb-mark > * { opacity: 0; }
+.kb-circle, .kb-circle2, .kb-red { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.kb-mark.on .kb-circle { opacity: 1; stroke: var(--pen-blue); stroke-width: 2.6; }
+.kb-mark.on .kb-label { opacity: 1; }
+.kb-mark.tonic .kb-circle2 { opacity: 0.8; stroke: var(--pen-blue); stroke-width: 1.5; }
+.kb-mark.char .kb-hi { opacity: 1; fill: var(--hl-yellow); }
+.kb-mark.diff .kb-red { opacity: 1; stroke: var(--pen-red); stroke-width: 3.4; animation: jm-blink 0.9s ease-in-out infinite; }
+.kb-sweep { fill: var(--hl-pink); transform-box: fill-box; transform-origin: left center; }
+.kb-label { font-family: var(--f-ui); font-size: 20px; text-anchor: middle; fill: var(--ink); }
+.kb-label.on-black { fill: #fff; font-size: 17px; }
+.kb-mark.black.on .kb-circle, .kb-mark.black.tonic .kb-circle2 { stroke: #a9c1ff; }
+.kb-mark.black.char .kb-label { fill: var(--ink); }

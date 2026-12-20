@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>爵士調式練習</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="調式練習">
+<meta name="theme-color" content="#fbf7ec">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preload" href="fonts/LXGWWenKaiTC-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/PatrickHand.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/paper.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/motion.css">
+</head>
+<body>
+<div class="binder" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="topbar">
+  <nav id="tabs" class="tabs" role="tablist" aria-label="模組"></nav>
+  <button type="button" id="reset-layout" class="btn sticker eraser" aria-label="重設這一頁的排列">
+    <span class="eraser-ico" aria-hidden="true"></span><span>重設排列</span>
+  </button>
+</header>
+
+<main id="pages"></main>
+
+<!-- 開始畫面：iOS 需要使用者先點一下才能出聲 -->
+<div id="start" class="overlay">
+  <div class="paper card start-card">
+    <div class="tape tape-l"></div><div class="tape tape-r"></div>
+    <div class="content">
+      <h1>爵士鋼琴調式練習</h1>
+      <p class="sub">平行調式 · 每次只改一個音</p>
+      <div class="progress"><div id="start-bar" class="progress-bar"></div></div>
+      <p id="start-txt" class="small-note">鋼琴音色載入中…</p>
+      <button type="button" id="start-btn" class="btn sticker big start-btn" disabled><span class="ico play"></span>開始</button>
+      <p class="small-note">沒有聲音的話：請把 iPad 音量調大，並確認沒有開啟靜音。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 第一次啟動的提醒 -->
+<div id="home-tip" class="overlay soft hidden">
+  <div class="paper sticky yellow tip-note">
+    <div class="glue-fake"></div>
+    <div class="content">
+      <p class="tip-big">請從主畫面圖示開啟，進度才會長期保存</p>
+      <p class="small-note">在 Safari 點「分享」→「加入主畫面」。直接用 Safari 開啟時，iPad 可能會在一段時間後清除這個網站的資料。</p>
+      <button type="button" class="btn sticker big">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 有新版本 -->
+<button type="button" id="update" class="paper sticky pink update-note hidden">
+  <span class="glue-fake"></span><span class="content">有新版本，點此更新</span>
+</button>
+
+<!-- 直向時的提示 -->
+<div class="rotate-hint" aria-hidden="true">
+  <div class="paper sticky blue"><div class="glue-fake"></div><div class="content">請把 iPad 轉成橫向</div></div>
+</div>
+
+<script src="js/vendor/Tone.js"></script>
+<script src="js/theory.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/keyboard.js"></script>
+<script src="js/wakelock.js"></script>
+<script src="js/motion.js"></script>
+<script src="js/drag.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modules/drone.js"></script>
+<script src="js/modules/reference.js"></script>
+<script src="js/modules/compare.js"></script>
+<script src="js/modules/cycle.js"></script>
+<!-- 第 2 版：js/modules/draw.js、js/modules/progress.js　第 3 版：js/modules/ear.js、js/modules/iiVI.js -->
+<script>JM.boot();</script>
+</body>
+</html>
