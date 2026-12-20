@@ -13,8 +13,8 @@
     id: 'draw', label: '抽籤', color: 'orange', version: 2,
     defaults: {
       result: { x: 0.5, y: 1 },
-      settings: { x: 49, y: 1 },
-      history: { x: 49, y: 45 }
+      settings: { x: 51.5, y: 1 },
+      history: { x: 51.5, y: 45 }
     },
     build: function (page, desk, row1) {
       desk.innerHTML =

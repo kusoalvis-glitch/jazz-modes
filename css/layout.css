@@ -154,10 +154,10 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .btn.danger { background: var(--st-pink); }
 
 /* ---------- 第 2 版：抽籤 ---------- */
-.w-result { width: 480px; }
+.w-result { width: 440px; }   /* 1080 寬的 iPad 也不會跟右邊的便利貼重疊 */
 .w-result .title { font-size: 58px; margin: 4px 0; }
-.w-draw-set { width: 520px; }
-.w-history { width: 520px; }
+.w-draw-set { width: 466px; }
+.w-history { width: 466px; }
 .draw-go { display: flex; gap: 10px; margin-top: 10px; }
 .btn.draw-btn { min-width: 240px; background: var(--tab-orange); }
 .draw-history { list-style: none; margin: 4px 0 0; padding: 0; }
