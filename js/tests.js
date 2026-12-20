@@ -262,10 +262,10 @@
   });
 
   /* ============================================================
-     回歸測試（8～11）：在隱藏的 iframe 裡開啟真正的 App 來測
+     回歸測試（8～12）：在隱藏的 iframe 裡開啟真正的 App 來測
      ============================================================ */
   var STORE_KEY = 'jazzModes';
-  var TAB_COUNT = 6;     // 第 1 版 4 個分頁＋第 2 版的抽籤、進度
+  var TAB_COUNT = 8;     // 第 1 版 4 個分頁＋第 2 版的抽籤、進度＋第 3 版的聽力、ii–V–I
   var savedData = localStorage.getItem(STORE_KEY);     // 測完要還原使用者自己的資料
   function restoreData() {
     if (savedData === null) localStorage.removeItem(STORE_KEY); else localStorage.setItem(STORE_KEY, savedData);
@@ -343,7 +343,23 @@
       if (keyIds.indexOf(k) < 0 || !c || typeof c !== 'object') { p.push('progress.checklist.' + k); return; }
       Object.keys(c).forEach(function (m) { if (modeIds.indexOf(m) < 0 || c[m] !== true) p.push('progress.checklist.' + k + '.' + m); });
     });
+    // 第 3 版
+    if (d.schema !== 2) p.push('schema=' + d.schema);
+    if ([1, 2, 3, 4].indexOf(s.earLevel) < 0) p.push('earLevel=' + s.earLevel);
+    if (['scale', 'phrase'].indexOf(s.earFormat) < 0) p.push('earFormat=' + s.earFormat);
+    if (['112', '224'].indexOf(s.iiviForm) < 0) p.push('iiviForm=' + s.iiviForm);
+    if (!d.ear || !Array.isArray(d.ear.log) || d.ear.log.length > 500) p.push('ear.log');
+    else d.ear.log.forEach(function (e, i) {
+      if (!e || typeof e.t !== 'number' || keyIds.indexOf(e.key) < 0 || modeIds.indexOf(e.mode) < 0 || modeIds.indexOf(e.choice) < 0 ||
+        [1, 2, 3, 4].indexOf(e.level) < 0 || ['scale', 'phrase'].indexOf(e.format) < 0) p.push('ear.log[' + i + ']');
+    });
+    if (d.ear && Object.keys(d.ear).join() !== 'log') p.push('ear 有多餘的欄位：' + Object.keys(d.ear).join());
     return p;
+  }
+  function earEntry(i, extra) {
+    var e = { t: 1000 + i, key: 'C', mode: T.CYCLE[i % 6], choice: T.CYCLE[(i + (i % 3 ? 0 : 1)) % 6], level: 1 + i % 4, format: i % 2 ? 'phrase' : 'scale' };
+    if (extra) for (var k in extra) e[k] = extra[k];
+    return e;
   }
   /* 各種不合法的存檔。keep：其他合法欄位要保留下來 */
   var BAD_DATA = [
@@ -364,7 +380,16 @@
     ['抽籤紀錄超過 200 筆', '{"draws":{"history":' + JSON.stringify(Array.apply(null, Array(300)).map(function (_, i) { return { t: i, key: 'C', mode: 'ionian', kind: 'current' }; })) + '}}', null],
     ['抽籤紀錄裡有壞掉的項目', '{"draws":{"history":[{"t":1,"key":"G","mode":"dorian","kind":"review"},5,{"t":"x","key":"C","mode":"ionian"},{"t":2,"key":"H","mode":"ionian"},{"t":3,"key":"D","mode":"aeolian","kind":"??"}]},"settings":{"key":"Bb"}}', { key: 'Bb' }],
     ['進度資料不合法', '{"progress":{"unlocked":["C","D","X"],"checklist":{"C":{"ionian":true,"lydian":true,"dorian":"yes"},"H":{"ionian":true},"G":5}},"settings":{"drawKind":"all","key":"F"}}', { key: 'F' }],
-    ['進度為 null、抽籤紀錄是字串', '{"progress":null,"draws":"x","settings":{"bpm":66}}', { bpm: 66 }]
+    ['進度為 null、抽籤紀錄是字串', '{"progress":null,"draws":"x","settings":{"bpm":66}}', { bpm: 66 }],
+    // 第 3 版的新欄位
+    ['聽力與 ii–V–I 設定不合法', '{"schema":2,"settings":{"earLevel":9,"earFormat":"song","iiviForm":"1-1-2","key":"Eb"}}', { key: 'Eb' }],
+    ['聽力設定型別錯誤', '{"schema":2,"settings":{"earLevel":"2","earFormat":null,"iiviForm":224,"bpm":99}}', { bpm: 99 }],
+    ['聽力作答紀錄有壞掉的項目', '{"schema":2,"ear":{"log":[' + JSON.stringify(earEntry(1)) + ',7,{"t":1,"key":"C","mode":"lydian","choice":"ionian","level":1,"format":"scale"},' +
+      '{"t":2,"key":"C","mode":"ionian","choice":"ionian","level":5,"format":"scale"},{"t":3,"key":"H","mode":"ionian","choice":"ionian","level":1,"format":"scale"},' +
+      '{"t":4,"key":"C","mode":"ionian","choice":"ionian","level":1,"format":"tune"}],"extra":1},"settings":{"earLevel":3}}', { earLevel: 3 }],
+    ['聽力作答紀錄超過 500 筆', '{"schema":2,"ear":{"log":' + JSON.stringify(Array.apply(null, Array(620)).map(function (_, i) { return earEntry(i); })) + '}}', null],
+    ['ear 是陣列、schema 是字串', '{"schema":"x","ear":[1,2],"settings":{"iiviForm":"224"}}', { iiviForm: '224' }],
+    ['第 2 版的 ear 預留欄位被改壞', '{"schema":1,"ear":{"stats":5,"confusions":null},"settings":{"earFormat":"phrase"}}', { earFormat: 'phrase' }]
   ];
 
   /* ---------- 8. 儲存資料驗證 ---------- */
@@ -704,11 +729,391 @@
     }, function (e) { restoreData(); throw e; });
   });
 
-  /* ---------- 12. 播放時序與壞資料播放示範（需要按一下才能出聲） ---------- */
+  /* ---------- 12. 第 3 版：ii–V–I 與聽力測驗 ---------- */
+  var V = JM.iivi, E = JM.ear;
+  function groupRunner(groups) {
+    return function (name, fn) {
+      return function () {
+        var fails = [], n = { c: 0 };
+        function check(ok, msg) { n.c++; if (!ok) fails.push(msg); }
+        return Promise.resolve().then(function () { return fn(check); }).catch(function (e) { fails.push('執行錯誤：' + e.message); })
+          .then(function () { groups.push([name, fails, n.c]); });
+      };
+    };
+  }
+  function withApp3(stored, fn) {
+    return openApp('', stored).then(function (fr) {
+      var w = fr.contentWindow, doc = fr.contentDocument;
+      return waitFor(function () { return doc.querySelectorAll('.tab').length === TAB_COUNT; }, 5000, '分頁建立')
+        .then(function () { doc.getElementById('start').classList.add('hidden'); return fn(w, doc); })
+        .then(function (v) { closeApp(fr); return v; }, function (e) { closeApp(fr); throw e; });
+    });
+  }
+  var MODE_WORDS = [];
+  T.MODES.forEach(function (m) { MODE_WORDS.push(m.name); if (m.zh) MODE_WORDS.push(m.zh); });
+
+  asyncTests.push(function () {
+    var div = section('12. 第 3 版：ii–V–I 伴奏與聽力測驗');
+    var groups = [], group = groupRunner(groups);
+    var KEYS = T.KEYS.map(function (k) { return k.id; });
+    var PREFS = [['F♯', { gbBase: 'sharp' }], ['G♭', { gbBase: 'flat' }]];
+
+    var EXPECT_IIVI = {
+      C: 'Dm7 G7 Cmaj7', G: 'Am7 D7 Gmaj7', D: 'Em7 A7 Dmaj7', F: 'Gm7 C7 Fmaj7', Bb: 'Cm7 F7 B♭maj7', Eb: 'Fm7 B♭7 E♭maj7',
+      A: 'Bm7 E7 Amaj7', Ab: 'B♭m7 E♭7 A♭maj7', E: 'F♯m7 B7 Emaj7', Db: 'E♭m7 A♭7 D♭maj7', B: 'C♯m7 F♯7 Bmaj7',
+      'Gb/F♯': 'G♯m7 C♯7 F♯maj7', 'Gb/G♭': 'A♭m7 D♭7 G♭maj7'
+    };
+    var EXPECT_TONES = {
+      C: 'D F A C | G B D F | C E G B',
+      Db: 'E♭ G♭ B♭ D♭ | A♭ C E♭ G♭ | D♭ F A♭ C',
+      'Gb/F♯': 'G♯ B D♯ F♯ | C♯ E♯ G♯ B | F♯ A♯ C♯ E♯',
+      'Gb/G♭': 'A♭ C♭ E♭ G♭ | D♭ F A♭ C♭ | G♭ B♭ D♭ F'
+    };
+    function eachKey(fn) {
+      KEYS.forEach(function (k) {
+        if (k === 'Gb') PREFS.forEach(function (p) { fn(k, p[1], 'Gb/' + p[0]); });
+        else fn(k, { gbBase: 'sharp' }, k);
+      });
+    }
+
+    var steps = [
+      group('12 個主音的 ii–V–I 和弦與調式拼法（F♯／G♭ 兩種拼法都驗）', function (check) {
+        var rows = '';
+        eachKey(function (k, prefs, label) {
+          var chs = V.chords(k, prefs);
+          var sym = chs.map(function (c) { return c.symbol; }).join(' ');
+          check(sym === EXPECT_IIVI[label], label + '：得到「' + sym + '」，應為「' + EXPECT_IIVI[label] + '」');
+          var tones = chs.map(function (c) { return c.tones.map(function (n) { return n.name; }).join(' '); }).join(' | ');
+          if (EXPECT_TONES[label]) check(tones === EXPECT_TONES[label], label + ' 和弦音：得到「' + tones + '」，應為「' + EXPECT_TONES[label] + '」');
+          var major = T.spellScale(T.keySpellings(k, prefs).main, T.MODE_BY_ID.ionian).map(function (n) { return n.name; });
+          chs.forEach(function (c, i) {
+            var root = c.notes[0].name;
+            check(c.modeTitle === root + ' ' + ['Dorian', 'Mixolydian', 'Ionian'][i], label + ' ' + c.symbol + ' 的調式應為 ' + root + ' ' + ['Dorian', 'Mixolydian', 'Ionian'][i] + '（得到 ' + c.modeTitle + '）');
+            check(c.notes.every(function (n) { return major.indexOf(n.name) >= 0; }), label + ' ' + c.modeTitle + ' 的音不在 ' + major[0] + ' 大調音階裡：' + names(c.notes));
+            check(T.validateSpelling(c.notes[0], c.mode).ok && !T.hasDouble(c.notes), label + ' ' + c.modeTitle + ' 拼法不合規則：' + names(c.notes));
+            var ivs = c.tones.map(function (n) { return (n.pc - c.rootPc + 12) % 12; }).join();
+            check(ivs === c.intervals.join(), label + ' ' + c.symbol + ' 音程不對：' + ivs);
+            for (var j = 1; j < 4; j++) check(c.tones[j].letter === (c.tones[j - 1].letter + 2) % 7, label + ' ' + c.symbol + ' 和弦音不是隔一個字母疊上去：' + tones);
+          });
+          rows += '<tr><td>' + esc(label.replace('Gb/', '')) + ' 大調</td><td>' + esc(sym) + '</td><td>' + esc(chs.map(function (c) { return c.modeTitle; }).join(' → ')) + '</td><td>' + esc(tones) + '</td></tr>';
+        });
+        groups.detail = '<table><tr><th>主音</th><th>和弦</th><th>對應調式</th><th>和弦音</th></tr>' + rows + '</table>';
+      }),
+      group('伴奏聲部：左手根音、右手含三音和七音，每個聲部每次移動不超過 2 個半音（包含循環接回 ii）', function (check) {
+        var worst = 0;
+        eachKey(function (k, prefs, label) {
+          var v = V.voicing(k, prefs);
+          v.forEach(function (x) {
+            var c = x.chord, pcs = x.rh.map(function (m) { return m % 12; });
+            check(x.rh.length === 3 && x.rh[0] < x.rh[1] && x.rh[1] < x.rh[2], label + ' ' + c.symbol + ' 右手應為由低到高 3 個音');
+            check(pcs.indexOf(c.tones[1].pc) >= 0 && pcs.indexOf(c.tones[3].pc) >= 0, label + ' ' + c.symbol + ' 右手沒有同時包含三音和七音：' + x.rhNames.join(' '));
+            check(pcs.every(function (p) { return c.notes.some(function (n) { return n.pc === p; }); }), label + ' ' + c.symbol + ' 右手有調式以外的音');
+            check(x.lh % 12 === c.rootPc && x.lh < x.rh[0], label + ' ' + c.symbol + ' 左手應彈根音、在右手下面');
+            check(x.rh[0] >= V.RH_LOW && x.rh[2] <= V.RH_HIGH, label + ' ' + c.symbol + ' 右手超出音域');
+          });
+          [[0, 1], [1, 2], [2, 0]].forEach(function (p) {
+            var a = v[p[0]].rh, b = v[p[1]].rh;
+            for (var i = 0; i < 3; i++) {
+              var mv = Math.abs(a[i] - b[i]); worst = Math.max(worst, mv);
+              check(mv <= 2, label + ' ' + v[p[0]].chord.symbol + ' → ' + v[p[1]].chord.symbol + ' 第 ' + (i + 1) + ' 聲部移動 ' + mv + ' 個半音');
+            }
+          });
+        });
+        check(worst <= 2, '最大移動 ' + worst);
+      }),
+      group('循環排程：1–1–2 與 2–2–4 小節連續三輪，每一拍都有和弦、接縫處沒有空拍', function (check) {
+        Object.keys(V.FORMS).forEach(function (form) {
+          var bars = V.FORMS[form], bpl = 4 * (bars[0] + bars[1] + bars[2]), seq = [];
+          for (var n = 0; n < bpl * 3; n++) {
+            var b = V.beatInfo(form, n);
+            if (!b) { check(false, form + ' 第 ' + n + ' 拍沒有和弦（空拍）'); continue; }
+            var pos = n % bpl, expect = pos < bars[0] * 4 ? 0 : pos < (bars[0] + bars[1]) * 4 ? 1 : 2;
+            check(b.chord === expect, form + ' 第 ' + n + ' 拍應是第 ' + (expect + 1) + ' 個和弦（得到 ' + (b.chord + 1) + '）');
+            check(b.barStart === (pos % 4 === 0), form + ' 第 ' + n + ' 拍的小節開頭判斷錯誤');
+            check(b.loopStart === (pos === 0) && b.loop === Math.floor(n / bpl), form + ' 第 ' + n + ' 拍的循環判斷錯誤');
+            if (b.barStart) seq.push(['ii', 'V', 'I'][b.chord]);
+          }
+          var one = bars.map(function (len, i) { return Array(len + 1).join(['ii', 'V', 'I'][i] + ',').split(',').slice(0, len); }).reduce(function (a, b) { return a.concat(b); }, []);
+          check(seq.join() === one.concat(one, one).join(), form + ' 每小節的和弦順序：' + seq.join(' '));
+        });
+      }),
+      group('短句可作答性：短句一定包含正解與每個錯誤選項不同的音（驗證函式＋隨機 6000 題）', function (check) {
+        var d = { progress: { unlocked: KEYS }, ear: { log: [] } }, bad = 0, n = 0, dorAeo = 0;
+        for (var i = 0; i < 6000; i++) {
+          var q = E.makeQuestion(d, { level: 1 + i % 4, format: 'phrase', bpm: 80 });
+          var r = E.checkQuestion(q); n++;
+          if (!r.ok) { bad++; if (bad <= 5) check(false, '第 ' + i + ' 題不能作答：' + r.errors.join('、') + '（' + q.answer + ' / ' + q.options.join(',') + '）'); }
+          if (q.answer === 'dorian' && q.options.indexOf('aeolian') >= 0) {
+            dorAeo++;
+            check(q.melody.some(function (m) { return ((m.deg % 7) + 7) % 7 === 5; }), 'Dorian vs Aeolian 的短句沒有第 6 音');
+          }
+          var len = q.melody.length, first = q.melody[0].deg, last = q.melody[len - 1].deg;
+          if (len < 6 || len > 10 || (first % 7 !== 0 && last % 7 !== 0)) check(false, '短句長度或開頭結尾不對：' + q.melody.map(function (m) { return m.deg; }).join(','));
+        }
+        check(bad === 0, n + ' 題中有 ' + bad + ' 題不能作答');
+        check(dorAeo > 50, 'Dorian vs Aeolian 的題目太少（' + dorAeo + '），測不到');
+        for (i = 0; i < 600; i++) {
+          var qs = E.makeQuestion(d, { level: 1 + i % 4, format: 'scale', bpm: 80 });
+          if (!E.checkQuestion(qs).ok) { check(false, '音階題不能作答：' + E.checkQuestion(qs).errors.join('、')); break; }
+        }
+        for (var L = 6; L <= 10; L++) {
+          var fb = E.fallbackPhrase(L).map(function (x) { return ((x % 7) + 7) % 7; });
+          check([2, 5, 6].every(function (k) { return fb.indexOf(k) >= 0; }), '備用短句（' + L + ' 個音）沒有包含第 3、6、7 音');
+        }
+        // 驗證函式本身要抓得到錯：故意做壞的題目
+        function fake(answer, options, degs, level) {
+          return { answer: answer, options: options, level: level || 2, format: 'phrase', tonicMidi: 60,
+            melody: degs.map(function (x, i) { return { deg: x, start: i * 2, len: 2 }; }) };
+        }
+        var noSixth = fake('dorian', ['dorian', 'aeolian'], [0, 1, 2, 3, 4, 3, 2, 0]);
+        var r1 = E.checkQuestion(noSixth);
+        check(!r1.ok && r1.errors.join().indexOf('第 6') >= 0, 'Dorian vs Aeolian 沒有第 6 音的短句應該判定為不能作答（' + r1.errors.join('、') + '）');
+        check(E.checkQuestion(fake('dorian', ['dorian', 'aeolian'], [0, 1, 2, 5, 4, 3, 2, 0])).ok, '有第 6 音的短句應該判定為可以作答');
+        var four = fake('ionian', ['ionian', 'mixolydian', 'dorian', 'aeolian'], [0, 1, 2, 3, 4, 6, 7], 3);
+        var r2 = E.checkQuestion(four);
+        check(!r2.ok && r2.errors.join().indexOf('Aeolian') >= 0, '四選一缺少第 6 音時應指出跟 Aeolian 分不出來');
+        check(!E.checkQuestion(fake('dorian', ['dorian', 'aeolian'], [0, 5, 0, 5, 0])).ok, '只有 5 個音的短句應判定不合格');
+        check(!E.checkQuestion(fake('dorian', ['dorian', 'aeolian'], [1, 2, 5, 4, 3, 2])).ok, '沒有以主音開始或結束的短句應判定不合格');
+        check(E.requiredDegrees('dorian', ['dorian', 'aeolian']).join() === '5', 'Dorian vs Aeolian 的差異音應為第 6 音');
+        check(E.requiredDegrees('ionian', T.CYCLE).join() === '2,5,6', 'Ionian 六選一的差異音應為第 3、6、7 音');
+      }),
+      group('出題：主音只從已解鎖的主音挑，調式平均隨機（不依答錯率調整），難度的選項數正確', function (check) {
+        var unl = ['C', 'G', 'D'];
+        var wrongLog = []; for (var i = 0; i < 400; i++) wrongLog.push({ t: i, key: 'C', mode: 'dorian', choice: 'aeolian', level: 1, format: 'scale' });
+        var d = { progress: { unlocked: unl }, ear: { log: wrongLog } };
+        var cnt = {}, kc = {}, pairs = {}, N = 6000;
+        for (i = 0; i < N; i++) {
+          var lv = 1 + i % 4, q = E.makeQuestion(d, { level: lv, format: i % 2 ? 'phrase' : 'scale', bpm: 80 });
+          cnt[q.answer] = (cnt[q.answer] || 0) + 1; kc[q.key] = (kc[q.key] || 0) + 1;
+          if (unl.indexOf(q.key) < 0) { check(false, '抽到未解鎖的主音 ' + q.key); break; }
+          var r = E.checkQuestion(q);
+          if (!r.ok) { check(false, '第 ' + lv + ' 級題目不合格：' + r.errors.join('、')); break; }
+          check(q.options.length === [2, 2, 4, 6][lv - 1], '第 ' + lv + ' 級的選項數應為 ' + [2, 2, 4, 6][lv - 1]);
+          if (lv === 2) pairs[q.options.join()] = 1;
+        }
+        T.CYCLE.forEach(function (m) {
+          check(Math.abs(cnt[m] - N / 6) < 120, m + ' 當正解的次數 ' + cnt[m] + '（應接近 ' + N / 6 + '；Dorian 答錯很多次也不應變多）');
+        });
+        unl.forEach(function (k) { check(Math.abs(kc[k] - N / 3) < 200, k + ' 被選到 ' + kc[k] + ' 次（應接近 ' + N / 3 + '）'); });
+        check(Object.keys(pairs).length === 15, '第 2 級應出現全部 15 種兩兩組合（實際 ' + Object.keys(pairs).length + '）');
+        var q1 = E.makeQuestion(d, { level: 1, format: 'phrase', bpm: 80 });
+        check(JSON.stringify(E.render(q1, q1.answer)) === JSON.stringify(E.render(q1, q1.answer)), '同一題彈兩次的內容應完全相同');
+        check(E.makeQuestion(d, { level: 1, format: 'scale', bpm: 300 }).bpm === 120, '題目速度最快 120');
+      }),
+      group('混淆矩陣、答對率、最常混淆的三組；同一題只能作答一次；紀錄最多 500 題', function (check) {
+        function L(mode, choice) { return { t: 1, key: 'C', mode: mode, choice: choice, level: 4, format: 'scale' }; }
+        var log = [L('dorian', 'aeolian'), L('dorian', 'aeolian'), L('dorian', 'aeolian'), L('aeolian', 'dorian'), L('aeolian', 'dorian'),
+          L('ionian', 'mixolydian'), L('ionian', 'mixolydian'), L('mixolydian', 'ionian'), L('mixolydian', 'ionian'),
+          L('harmonic', 'melodic'), L('melodic', 'harmonic'), L('melodic', 'harmonic'), L('melodic', 'harmonic'),
+          L('ionian', 'ionian'), L('dorian', 'dorian'), L('dorian', 'dorian'), L('melodic', 'melodic'), L('aeolian', 'ionian')];
+        var mx = E.matrix(log);
+        check(mx.m.dorian.aeolian === 3 && mx.m.aeolian.dorian === 2 && mx.m.melodic.harmonic === 3 && mx.m.harmonic.melodic === 1, '矩陣的次數不對');
+        check(mx.m.dorian.dorian === 2 && mx.m.ionian.ionian === 1 && mx.m.aeolian.ionian === 1 && mx.m.ionian.dorian === 0, '矩陣對角線或其他格子不對');
+        check(mx.total.dorian === 5 && mx.correct.dorian === 2 && Math.abs(mx.rate.dorian - 0.4) < 1e-9, 'Dorian 答對率應為 2/5');
+        check(mx.total.ionian === 3 && Math.abs(mx.rate.ionian - 1 / 3) < 1e-9, 'Ionian 答對率應為 1/3');
+        check(mx.rate.harmonic === 0 && mx.total.harmonic === 1, 'Harmonic Minor 答對率應為 0/1');
+        var sum = 0; T.CYCLE.forEach(function (a) { T.CYCLE.forEach(function (b) { sum += mx.m[a][b]; }); });
+        check(sum === log.length, '矩陣總和應等於作答數');
+        var top = E.topConfusions(log, 3).map(function (p) { return p.a + '↔' + p.b + '=' + p.total + '(' + p.ab + '/' + p.ba + ')'; }).join(' ');
+        // Dorian↔Aeolian 5、Ionian↔Mixolydian 4、Harmonic↔Melodic 4（同分依循環順序：Ionian 在前）
+        check(top === 'dorian↔aeolian=5(3/2) ionian↔mixolydian=4(2/2) harmonic↔melodic=4(1/3)', '最常混淆的三組應依次數排序、同分依循環順序：' + top);
+        check(E.topConfusions([L('ionian', 'ionian')], 3).length === 0, '全部答對時不應列出混淆');
+        check(E.matrix([]).rate.ionian === null, '沒有作答時答對率應為「—」');
+        // 只能作答一次
+        var d = { progress: { unlocked: ['C'] }, ear: { log: [] } };
+        var q = E.makeQuestion(d, { level: 2, format: 'scale', bpm: 80 });
+        var first = E.answer(d, q, q.options[0]);
+        check(!!first && d.ear.log.length === 1, '第一次作答應記錄');
+        check(E.answer(d, q, q.options[1]) === null && E.answer(d, q, q.options[0]) === null && d.ear.log.length === 1, '同一題再按一次不應重複計分');
+        check(q.choice === q.options[0], '第二次按不應改掉答案');
+        // 500 筆上限
+        for (var i = 0; i < 520; i++) { var qq = E.makeQuestion(d, { level: 1, format: 'scale', bpm: 80 }); E.answer(d, qq, qq.options[0], 10000 + i); }
+        check(d.ear.log.length === 500, '超過後應保留 500 筆（實際 ' + d.ear.log.length + '）');
+        check(d.ear.log[0].t === 10020 && d.ear.log[499].t === 10519, '應該刪掉最舊的紀錄');
+      }),
+      group('資料移轉：第 2 版的存檔升級到第 3 版，舊資料全部保留、新欄位補上預設值', function (check) {
+        var v2 = { schema: 1, settings: { key: 'A', mode: 'dorian', bpm: 132, droneOctave: 3, droneTimbre: 'pad', padType: 'organ', droneVol: 0.3, demoVol: 0.5,
+          metronome: false, barsPerMode: 2, direction: -1, compareA: 'dorian', compareB: 'aeolian', compareWhat: 'both', drawKind: 'review',
+          prefs: { gbBase: 'flat', forceOriginal: { Db: true }, chords: { dorian: 'm6', melodic: 'm(maj7)' } } },
+          layout: { drone: { info: { x: 10, y: 20 } } }, tilt: { 'drone.info': 2 }, ui: { homeTipDismissed: true },
+          progress: { unlocked: ['C', 'G', 'D'], checklist: { C: { ionian: true }, D: { dorian: true } } },
+          draws: { history: [{ t: 5, key: 'G', mode: 'dorian', kind: 'review' }] }, ear: { stats: {}, confusions: {} } };
+        var raw = JSON.stringify(v2);
+        return withApp3(raw, function (w, doc) {
+          var st = w.JM.store, d = st.data;
+          check(st.migratedFrom === 1, '應該從 schema 1 移轉（實際 ' + st.migratedFrom + '）');
+          check(st.fixedFields.length === 0, '合法的第 2 版資料不應被當成壞資料修正：' + st.fixedFields.join('、'));
+          check(d.schema === 2, 'schema 應升到 2');
+          Object.keys(v2.settings).forEach(function (k) {
+            check(JSON.stringify(d.settings[k]) === JSON.stringify(v2.settings[k]), '設定 ' + k + ' 被改掉了：' + JSON.stringify(d.settings[k]));
+          });
+          ['ui', 'progress', 'draws'].forEach(function (k) {
+            check(JSON.stringify(d[k]) === JSON.stringify(v2[k]), k + ' 沒有完整保留：' + JSON.stringify(d[k]));
+          });
+          // 便利貼位置與傾斜：App 啟動時會替新的便利貼補上傾斜角度，所以只檢查舊的有沒有保留
+          check(JSON.stringify(d.layout.drone) === JSON.stringify(v2.layout.drone), '便利貼位置沒有保留：' + JSON.stringify(d.layout.drone));
+          check(d.tilt['drone.info'] === 2, '便利貼傾斜角度沒有保留');
+          check(d.settings.earLevel === 1 && d.settings.earFormat === 'scale' && d.settings.iiviForm === '112', '新設定沒有補上預設值');
+          check(JSON.stringify(d.ear) === '{"log":[]}', 'ear 應改成 { log: [] }（實際 ' + JSON.stringify(d.ear) + '）');
+          check(!settingsProblems(d).length, '移轉後的資料不合法：' + settingsProblems(d).join('、'));
+          w.JM.store.save();
+          return sleep(300).then(function () {
+            var saved = JSON.parse(localStorage.getItem(STORE_KEY));
+            check(saved.schema === 2 && saved.settings.key === 'A' && saved.progress.unlocked.join() === 'C,G,D' && saved.draws.history.length === 1,
+              '存回去的資料不對');
+          });
+        }).then(function () {
+          // 第 1 版的資料（沒有 schema、沒有進度和抽籤）
+          return withApp3('{"settings":{"key":"E","bpm":90}}', function (w) {
+            var d = w.JM.store.data;
+            check(w.JM.store.migratedFrom === 1 && d.schema === 2 && d.settings.key === 'E' && d.settings.bpm === 90, '第 1 版資料移轉失敗');
+            check(!settingsProblems(d).length, '第 1 版資料移轉後不合法：' + settingsProblems(d).join('、'));
+          });
+        }).then(function () {
+          return withApp3(undefined, function (w) {
+            check(w.JM.store.migratedFrom === null && w.JM.store.data.schema === 2, '沒有存檔時應直接是 schema 2');
+          });
+        });
+      }),
+      group('聽力測驗畫面：作答前不洩漏答案、只能作答一次、只出已解鎖的主音', function (check) {
+        var stored = JSON.stringify({ schema: 2, progress: { unlocked: KEYS, checklist: {} }, settings: { earLevel: 4, earFormat: 'phrase' } });
+        return withApp3(stored, function (w, doc) {
+          var pg = doc.getElementById('page-ear'), d = w.JM.store.data;
+          doc.querySelector('.tab[data-tab=ear]').click();
+          var levels = [1, 2, 3, 4], seen = {};
+          for (var i = 0; i < 48; i++) {
+            if (i % 12 === 0) { pg.querySelector('.ear-levels [data-value="' + levels[i / 12] + '"]').click(); pg.querySelector('[data-value=' + (i % 24 ? 'scale' : 'phrase') + ']').click(); }
+            var statsBefore = pg.querySelector('[data-item=stats]').innerHTML;
+            pg.querySelector(i === 0 ? '[data-act=play]' : '[data-act=next]').click();
+            var q = w.JM.earDebug.question;
+            seen[q.key + q.answer] = 1;
+            // 1. 作答前：除了選項按鈕，題目便利貼和鍵盤圖都不能出現調式名稱
+            var quiz = pg.querySelector('[data-item=quiz]');
+            var text = Array.prototype.filter.call(quiz.querySelectorAll('.content > *'), function (el) { return el.dataset.f !== 'opts'; })
+              .map(function (el) { return el.textContent; }).join(' ');
+            var leaked = MODE_WORDS.filter(function (wd) { return text.indexOf(wd) >= 0; });
+            if (leaked.length) check(false, '第 ' + (i + 1) + ' 題作答前畫面出現：' + leaked.join('、') + '（' + text + '）');
+            var title = pg.querySelector('[data-f=qTitle]').textContent;
+            if (title !== '主音：' + w.JM.theory.keyLabel(q.key, w.JM.store.settings.prefs)) check(false, '標題應只寫主音（跟調式無關的拼法）：' + title);
+            var kbMarks = pg.querySelectorAll('.kb-mark.on, .kb-mark.char, .kb-mark.tonic, .kb-mark.diff').length;
+            var kbText = Array.prototype.map.call(pg.querySelectorAll('.kb-label'), function (t) { return t.textContent; }).join('');
+            if (kbMarks || kbText) check(false, '第 ' + (i + 1) + ' 題作答前鍵盤圖有標示（' + kbMarks + ' 個記號、文字「' + kbText + '」）');
+            var opts = pg.querySelectorAll('[data-opt]');
+            var cls = Array.prototype.map.call(opts, function (b) { return b.className; });
+            if (cls.some(function (c) { return c !== cls[0]; })) check(false, '作答前選項按鈕的樣子不一樣：' + cls.join(' / '));
+            var html = pg.innerHTML;
+            if (html.split(q.answer).length - 1 !== 1) check(false, '作答前頁面原始碼裡出現正解的代號 ' + (html.split(q.answer).length - 1) + ' 次（應只有選項按鈕 1 次）');
+            if (pg.querySelector('[data-item=stats]').innerHTML !== statsBefore) check(false, '出題後統計卡變了（可能洩漏答案）');
+            if (!pg.querySelector('[data-act=next]').disabled) check(false, '作答前「下一題」應該不能按');
+            if (pg.querySelector('[data-f=hint]').textContent) check(false, '作答前提示文字應為空白');
+            // 2. 作答：連按兩次、再按別的選項，都只算一次
+            var before = d.ear.log.length;
+            var pickOpt = q.options[i % q.options.length], other = q.options.filter(function (o) { return o !== pickOpt; })[0];
+            pg.querySelector('[data-opt=' + pickOpt + ']').click();
+            pg.querySelector('[data-opt=' + pickOpt + ']').click();
+            pg.querySelector('[data-opt=' + other + ']').click();
+            if (d.ear.log.length !== before + 1) check(false, '第 ' + (i + 1) + ' 題按了三次，紀錄增加 ' + (d.ear.log.length - before) + ' 筆（應為 1）');
+            if (q.choice !== pickOpt) check(false, '答案被後來的點擊改掉了');
+            var last = d.ear.log[d.ear.log.length - 1];
+            if (last.mode !== q.answer || last.choice !== pickOpt || last.key !== q.key) check(false, '紀錄內容不對');
+            // 3. 作答後顯示正解
+            if (!pg.querySelector('[data-opt=' + q.answer + '].correct')) check(false, '作答後沒有標出正解');
+            if (pg.querySelector('[data-f=qTitle]').textContent !== w.JM.theory.modeInfo(q.key, q.answer, w.JM.store.settings.prefs).title) check(false, '作答後標題應顯示正解');
+            if (!pg.querySelectorAll('.kb-mark.on').length) check(false, '作答後鍵盤應顯示組成音');
+          }
+          check(true, '');
+          check(d.ear.log.length === 48, '48 題應有 48 筆紀錄（實際 ' + d.ear.log.length + '）');
+          var mx = w.JM.ear.matrix(d.ear.log), cells = pg.querySelectorAll('.ear-matrix td.em-diag');
+          check(pg.querySelector('[data-f=statTitle]').textContent.indexOf('最近 48 題') >= 0, '統計卡的題數沒有更新');
+          check(cells.length === 6 && String(mx.m.ionian.ionian || '') === cells[0].textContent, '統計卡的矩陣跟計算結果不一致');
+          return sleep(300).then(function () {
+            check(JSON.parse(localStorage.getItem(STORE_KEY)).ear.log.length === 48, '作答紀錄沒有存起來');
+          });
+        }).then(function () {
+          return withApp3(JSON.stringify({ schema: 2, progress: { unlocked: ['C', 'G'], checklist: {} } }), function (w, doc) {
+            var pg = doc.getElementById('page-ear'), keys = {};
+            doc.querySelector('.tab[data-tab=ear]').click();
+            for (var i = 0; i < 40; i++) {
+              pg.querySelector(i === 0 ? '[data-act=play]' : '[data-act=next]').click();
+              var q = w.JM.earDebug.question; keys[q.key] = 1;
+              pg.querySelector('[data-opt=' + q.options[0] + ']').click();
+            }
+            check(Object.keys(keys).sort().join() === 'C,G', '只解鎖 C、G 時應只出 C、G（實際 ' + Object.keys(keys).join(',') + '）');
+          });
+        });
+      }),
+      group('重設統計：先確認；取消不動、確定後清空；紀錄最多 500 題', function (check) {
+        var log = []; for (var i = 0; i < 499; i++) log.push(earEntry(i));
+        return withApp3(JSON.stringify({ schema: 2, ear: { log: log } }), function (w, doc) {
+          var pg = doc.getElementById('page-ear'), d = w.JM.store.data;
+          doc.querySelector('.tab[data-tab=ear]').click();
+          check(d.ear.log.length === 499, '載入 499 筆後應有 499 筆');
+          for (var k = 0; k < 2; k++) {
+            pg.querySelector(k === 0 ? '[data-act=play]' : '[data-act=next]').click();
+            var q = w.JM.earDebug.question;
+            pg.querySelector('[data-opt=' + q.options[0] + ']').click();
+          }
+          check(d.ear.log.length === 500 && d.ear.log[0].t === 1001, '超過 500 筆應刪掉最舊的（第一筆 t=' + d.ear.log[0].t + '）');
+          pg.querySelector('[data-act=reset-stats]').click();
+          var cancel = doc.querySelector('.overlay.confirm [data-ok="0"]');
+          check(!!cancel, '按「重設統計」沒有跳出確認便利貼');
+          check(doc.querySelector('.overlay.confirm').textContent.indexOf('500 題') >= 0, '確認便利貼應寫出會清除幾題');
+          if (cancel) cancel.click();
+          return sleep(50).then(function () {
+            check(d.ear.log.length === 500, '按取消後紀錄被清掉了');
+            pg.querySelector('[data-act=reset-stats]').click();
+            doc.querySelector('.overlay.confirm [data-ok="1"]').click();
+            return sleep(300);
+          }).then(function () {
+            check(d.ear.log.length === 0, '確定後紀錄沒有清空');
+            check(pg.querySelector('[data-f=statTitle]').textContent.indexOf('最近 0 題') >= 0, '統計卡沒有歸零');
+            check(JSON.parse(localStorage.getItem(STORE_KEY)).ear.log.length === 0, '清空沒有存起來');
+            check(d.progress.unlocked.join() === 'C', '重設統計不應影響進度');
+          });
+        });
+      }),
+      group('ii–V–I 畫面：12 個主音都能選（不受解鎖限制）、和弦與調式同步顯示、G♭ 沿用 F♯/G♭ 切換', function (check) {
+        return withApp3(JSON.stringify({ schema: 2, progress: { unlocked: ['C'], checklist: {} }, settings: { key: 'C' } }), function (w, doc) {
+          var pg = doc.getElementById('page-iivi');
+          doc.querySelector('.tab[data-tab=iivi]').click();
+          function f(x) { return pg.querySelector('[data-f=' + x + ']').textContent; }
+          check(f('chord') === 'Dm7' && f('mode') === 'D Dorian', 'C 大調一開始應顯示 Dm7 → D Dorian（實際 ' + f('chord') + ' → ' + f('mode') + '）');
+          check(f('prog').indexOf('Dm7') >= 0 && f('prog').indexOf('G7') >= 0 && f('prog').indexOf('Cmaj7') >= 0 && f('prog').indexOf('G Mixolydian') >= 0 && f('prog').indexOf('C Ionian') >= 0, '和弦進行卡內容不對：' + f('prog'));
+          var marks = pg.querySelectorAll('.kb-mark.on'), charMarks = pg.querySelectorAll('.kb-mark.char');
+          var charText = Array.prototype.map.call(charMarks, function (m) { return m.querySelector('.kb-label').textContent; });
+          check(marks.length === 14, 'D Dorian 在兩個八度應標出 14 個組成音（實際 ' + marks.length + '）');
+          check(charText.length === 2 && charText.every(function (t) { return t === 'B'; }), 'D Dorian 的特徵音應標在 B（實際：' + charText.join(',') + '）');
+          check(f('voice').indexOf('左手 D') === 0, '左手應彈根音 D：' + f('voice'));
+          pg.querySelector('.key-chip').click();
+          var pop = doc.querySelectorAll('.popover.keys .btn');
+          check(pop.length === 12 && Array.prototype.every.call(pop, function (b) { return !b.disabled; }), '主音選單應有 12 個可以按的主音');
+          Array.prototype.filter.call(pop, function (b) { return b.textContent.indexOf('G♭') >= 0; })[0].click();
+          check(w.JM.store.settings.key === 'Gb', '選 F♯/G♭ 沒有成功（只解鎖 C 也應該能選）');
+          var flat = w.JM.store.settings.prefs.gbBase === 'flat';
+          check(f('chord') === (flat ? 'A♭m7' : 'G♯m7') && f('mode') === (flat ? 'A♭ Dorian' : 'G♯ Dorian'), 'F♯/G♭ 大調的 ii 和弦不對：' + f('chord') + ' ' + f('mode'));
+          var sw = pg.querySelector('[data-spell=base]');
+          check(!!sw, 'F♯/G♭ 時應有切換拼法的按鈕');
+          if (sw) sw.click();
+          var flat2 = w.JM.store.settings.prefs.gbBase === 'flat';
+          check(flat2 !== flat, '按了切換拼法沒有改變設定');
+          check(f('prog').indexOf(flat2 ? 'A♭m7' : 'G♯m7') >= 0 && f('prog').indexOf(flat2 ? 'D♭7' : 'C♯7') >= 0 && f('prog').indexOf(flat2 ? 'G♭maj7' : 'F♯maj7') >= 0, '切換後和弦拼法不對：' + f('prog'));
+          check(doc.querySelector('#page-reference').textContent.indexOf(flat2 ? 'G♭' : 'F♯') >= 0, '其他分頁的 F♯/G♭ 拼法沒有跟著換');
+          pg.querySelector('[data-value="224"]').click();
+          check(w.JM.store.settings.iiviForm === '224' && f('prog').indexOf('4 小節') >= 0, '切換 2–2–4 小節沒有生效');
+        });
+      })
+    ];
+    return steps.reduce(function (p, s) { return p.then(s); }, Promise.resolve()).then(function () {
+      restoreData();
+      groups.forEach(function (g, i) { report(div, g[0], g[1], g[2], i === 0 ? groups.detail : ''); });
+    }, function (e) { restoreData(); throw e; });
+  });
+
+  /* ---------- 13. 播放時序與壞資料播放示範（需要按一下才能出聲） ---------- */
   var audioDiv;
   asyncTests.push(function () {
-    audioDiv = section('12. 播放時序（循環開頭不錯拍）與壞資料下播放示範');
-    audioDiv.innerHTML = '<p>瀏覽器規定要先按一下才能出聲。按下面的按鈕開始（約 2 分鐘，會發出聲音）。</p>' +
+    audioDiv = section('13. 播放時序（循環開頭不錯拍、ii–V–I 接縫、聽力重播）與壞資料下播放示範');
+    audioDiv.innerHTML = '<p>瀏覽器規定要先按一下才能出聲。按下面的按鈕開始（約 3 分鐘，會發出聲音）。</p>' +
       '<button type="button" id="audio-run" style="font:inherit;font-size:22px;padding:12px 26px">▶ 開始聲音測試</button>' +
       '<p id="audio-status"></p><div id="audio-frame"></div>';
     document.getElementById('audio-run').addEventListener('click', runAudioTests);
@@ -810,6 +1215,167 @@
     }).then(function () {
       restoreData();
       report(audioDiv, BAD_DATA.length + ' 種不合法資料都能開啟並播放示範', demoFails, demoCount);
+    });
+
+    /* C. ii–V–I：持續音暫停與恢復、接縫不空拍、換主音下一輪生效且沒有殘留、改速度立即生效 */
+    chain = chain.then(function () {
+      var fails = [], count = { c: 0 };
+      function check(ok, msg) { count.c++; if (!ok) fails.push(msg); }
+      status.textContent = 'ii–V–I 伴奏測試（約 25 秒）';
+      return openAudioApp('', JSON.stringify({ schema: 2, settings: { key: 'C', bpm: 200, iiviForm: '112', metronome: true } })).then(function (f) {
+        var w = f.contentWindow, doc = f.contentDocument, AU = w.JM.audio, rec = [], notes = [], keyChangedAt = null;
+        w.JM.app.droneToggle(true);
+        return waitFor(function () { return AU.drone.on; }, 3000, '持續音開啟').then(function () {
+          doc.querySelector('.tab[data-tab=iivi]').click();
+          AU.debug = function (e) { if (e.name === 'iivi') rec.push(e); };
+          AU.noteDebug = function (e) { if (e.seq === 'iivi') notes.push(e); };
+          doc.querySelector('#page-iivi .play-btn').click();
+          check(AU.sequenceName === 'iivi', 'ii–V–I 沒有開始播放');
+          check(!AU.drone.on, '播放 ii–V–I 時持續音應該自動暫停');
+          return waitFor(function () { return rec.length >= 6; }, 5000, 'ii–V–I 第 6 拍');
+        }).then(function () {
+          keyChangedAt = rec[rec.length - 1].n;
+          w.JM.app.setKey('G');            // 第一輪播到一半換主音
+          check(doc.querySelector('#page-iivi [data-f=pending]').textContent.indexOf('下一輪') >= 0, '播放中換主音應提示「從下一輪開始」');
+          return waitFor(function () { return rec.length >= 40; }, 20000, 'ii–V–I 播滿 40 拍');
+        }).then(function () {
+          AU.stopSequence();
+          return sleep(400);
+        }).then(function () {
+          check(AU.drone.on, '停止 ii–V–I 後持續音應該恢復成原本的「開」');
+          var beat = 60 / 200, bar = beat * 4, loopLen = 16;
+          var r = rec.slice(0, 40);
+          for (var k = 0; k < r.length; k++) if (r[k].n !== k) { check(false, '拍子編號不連續：' + r.map(function (x) { return x.n; }).join(',')); break; }
+          for (k = 1; k < r.length; k++) {
+            var dt = r[k].time - r[k - 1].time;
+            if (Math.abs(dt - beat) >= 0.002) check(false, '第 ' + k + ' 拍間隔 ' + (dt * 1000).toFixed(1) + 'ms（應為 ' + (beat * 1000) + 'ms）' + (k % loopLen === 0 ? '：循環接縫有空拍' : ''));
+          }
+          check(true, '');
+          // 每小節第一拍都有左手＋右手（共 10 小節），而且小節之間剛好一小節，接縫處也一樣
+          var strikes = []; notes.forEach(function (e) { if (!strikes.length || Math.abs(strikes[strikes.length - 1].time - e.time) > 0.01) strikes.push({ time: e.time, ev: [e] }); else strikes[strikes.length - 1].ev.push(e); });
+          strikes = strikes.filter(function (s) { return s.time <= r[39].time + 0.001; });
+          check(strikes.length === 10, '40 拍應有 10 次和弦（實際 ' + strikes.length + '）');
+          for (k = 1; k < strikes.length; k++) {
+            var gap = strikes[k].time - strikes[k - 1].time;
+            if (Math.abs(gap - bar) > 0.003) check(false, '第 ' + k + '→' + (k + 1) + ' 個和弦間隔 ' + gap.toFixed(3) + ' 秒（應為一小節 ' + bar + ' 秒）');
+          }
+          // 換主音：第一輪（第 0～3 小節）仍是 C 大調，第二輪起換 G 大調
+          var expectLh = [2, 7, 0, 0, 9, 2, 7, 7, 9, 2];
+          var gotLh = strikes.map(function (s) { var lh = s.ev.filter(function (e) { return e.midis.length === 1; })[0]; return lh ? lh.midis[0] % 12 : -1; });
+          check(gotLh.join() === expectLh.join(), '左手根音順序應為 D G C C | A D G G | A D（第 ' + keyChangedAt + ' 拍換主音，下一輪才生效）；實際音高類別：' + gotLh.join(','));
+          var loop2 = r[16].time;
+          var late = notes.filter(function (e) { return e.time < loop2 - 0.001 && e.time + e.dur + AU.COMP_RELEASE > loop2 + 0.001; });
+          check(!late.length, '第一輪的音拖到第二輪（殘留）：' + late.length + ' 個');
+          // 每個和弦的音都在下一小節前完全停止
+          var over = notes.filter(function (e) { return e.dur + AU.COMP_RELEASE > bar + 0.001; });
+          check(!over.length, '有 ' + over.length + ' 個伴奏音會拖到下一小節');
+          check(r.every(function (x, i) { return i === 0 || x.time > r[i - 1].time; }), '時間沒有一直往前');
+          // 改速度：播放中改成 120 → 180，兩拍內就變成新速度
+          rec = []; notes = [];
+          w.JM.store.settings.bpm = 120; AU.setBpm(120);
+          doc.querySelector('#page-iivi .play-btn').click();
+          return waitFor(function () { return rec.length >= 4; }, 5000, '120 BPM 第 4 拍');
+        }).then(function () {
+          var slider = doc.querySelector('#page-iivi input[type=range][max="200"]');
+          var changeTime = w.Tone.now();
+          slider.value = 180; slider.dispatchEvent(new w.Event('input', { bubbles: true }));
+          return waitFor(function () { return rec.length >= 12; }, 8000, '改速度後').then(function () {
+            AU.stopSequence();
+            var before = rec[2].time - rec[1].time;
+            check(Math.abs(before - 0.5) < 0.002, '改速度前每拍應為 0.5 秒（實際 ' + before.toFixed(3) + '）');
+            var after = rec.filter(function (x) { return x.time > changeTime + 0.25; });
+            var bad = [];
+            for (var k = Math.max(1, rec.indexOf(after[0]) + 2); k < rec.length; k++) {
+              var dt = rec[k].time - rec[k - 1].time;
+              if (Math.abs(dt - 60 / 180) > 0.003) bad.push((dt * 1000).toFixed(0) + 'ms');
+            }
+            check(after.length >= 4 && !bad.length, '改成 180 BPM 後兩拍內應變成每拍 333ms（實際：' + bad.join(',') + '）');
+            AU.debug = null; AU.noteDebug = null;
+            closeApp(f);
+          });
+        }, function (e) { closeApp(f); throw e; });
+      }).then(function () {
+        report(audioDiv, 'ii–V–I：持續音暫停後恢復、接縫不空拍、換主音下一輪才生效且沒有殘留的音、改速度立即生效', fails, count.c);
+      }, function (e) {
+        report(audioDiv, 'ii–V–I 聲音測試', ['無法執行：' + e.message], 1);
+      });
+    });
+
+    /* D. 聽力測驗：重播內容完全一樣、先播持續音、對照播放交替正解與我的答案、播放時暫停持續音 */
+    chain = chain.then(function () {
+      var fails = [], count = { c: 0 };
+      function check(ok, msg) { count.c++; if (!ok) fails.push(msg); }
+      status.textContent = '聽力測驗重播與對照播放測試（約 40 秒）';
+      var stored = JSON.stringify({ schema: 2, progress: { unlocked: T.KEYS.map(function (k) { return k.id; }), checklist: {} },
+        settings: { bpm: 120, earLevel: 4, earFormat: 'phrase' } });
+      return openAudioApp('', stored).then(function (f) {
+        var w = f.contentWindow, doc = f.contentDocument, AU = w.JM.audio, pg = doc.getElementById('page-ear'), runs = [];
+        function record(seqName) {
+          var ev = [];
+          AU.noteDebug = function (e) { if (e.seq === seqName) ev.push(e); };
+          runs.push(ev);
+          return ev;
+        }
+        function waitEnd(what) { return sleep(300).then(function () { return waitFor(function () { return !AU.sequenceName; }, 40000, what); }); }
+        function rel(ev) {
+          var t0 = ev[0].time;
+          return ev.map(function (e) { return e.voice + ':' + e.midis.join('+') + '@' + ((e.time - t0) * 1000).toFixed(0) + '/' + (e.dur * 1000).toFixed(0); });
+        }
+        w.JM.app.droneToggle(true);
+        return waitFor(function () { return AU.drone.on; }, 3000, '持續音開啟').then(function () {
+          doc.querySelector('.tab[data-tab=ear]').click();
+          record('ear-q');
+          pg.querySelector('[data-act=play]').click();       // 出題並播放
+          check(!AU.drone.on, '播放題目時全域持續音應暫停');
+          return waitEnd('第一次播放結束');
+        }).then(function () {
+          return sleep(300);
+        }).then(function () {
+          check(AU.drone.on, '題目播完後持續音應恢復');
+          var q = w.JM.earDebug.question, ev = runs[0];
+          var melody = ev.filter(function (e) { return e.voice === 'demo'; }), back = ev.filter(function (e) { return e.voice === 'back'; });
+          check(back.length > 0 && ev[0].voice === 'back', '每題應先播持續音');
+          check(back[0].midis.join() === q.drone.join() && (q.drone[1] - q.drone[0]) === 7, '持續音應為主音＋五度');
+          var bar = 4 * 60 / q.bpm;
+          check(melody.length === q.melody.length && Math.abs(melody[0].time - back[0].time - bar) < 0.003, '題目應在持續音一小節之後開始（共 ' + melody.length + ' 個音）');
+          check(melody.map(function (e) { return e.midis[0]; }).join() === w.JM.ear.render(q, q.answer).map(function (n) { return n.midi; }).join(), '播出來的音跟題目不一樣');
+          // 改全域速度後重播：內容與速度都應完全相同
+          var slider = doc.querySelector('#page-drone input[type=range][max="200"]');
+          slider.value = 66; slider.dispatchEvent(new w.Event('input', { bubbles: true }));
+          record('ear-q');
+          pg.querySelector('[data-act=play]').click();       // 重播
+          return waitEnd('重播結束');
+        }).then(function () {
+          var a = rel(runs[0]), b = rel(runs[1]);
+          var diff = a.filter(function (x, i) { return x !== b[i]; });
+          check(a.length === b.length && !diff.length, '重播的內容不一樣：' + (diff.slice(0, 3).join(' ／ ') || ('音數 ' + a.length + ' vs ' + b.length)));
+          check(Math.abs(AU.bpmNow - 66) < 0.5, '重播結束後速度應回到全域設定 66（實際 ' + AU.bpmNow + '）');
+          // 作答（選錯的），再對照播放
+          var q = w.JM.earDebug.question;
+          var wrong = q.options.filter(function (o) { return o !== q.answer; })[0];
+          pg.querySelector('[data-opt=' + wrong + ']').click();
+          var ev = record('ear-cmp');
+          pg.querySelector('[data-act=compare]').click();
+          return waitFor(function () { return ev.filter(function (e) { return e.voice === 'demo'; }).length >= q.melody.length * 4; }, 40000, '對照播放 4 段')
+            .then(function () {
+              AU.stopSequence();
+              var mel = ev.filter(function (e) { return e.voice === 'demo'; }).map(function (e) { return e.midis[0]; });
+              var A1 = w.JM.ear.render(q, q.answer).map(function (n) { return n.midi; }), B1 = w.JM.ear.render(q, wrong).map(function (n) { return n.midi; });
+              var expect = A1.concat(B1, A1, B1);
+              check(mel.slice(0, expect.length).join() === expect.join(), '對照播放應依序播：正解、我的答案、正解、我的答案（同一個短句）');
+              check(A1.join() !== B1.join(), '正解和我的答案彈出來應該不一樣');
+              check(w.JM.ear.diffDegrees(q.answer, wrong).every(function (i) { return q.melody.some(function (m) { return ((m.deg % 7) + 7) % 7 === i; }); }), '對照的短句應包含兩者不同的音');
+              AU.noteDebug = null;
+              closeApp(f);
+            });
+        }, function (e) { closeApp(f); throw e; });
+      }).then(function () {
+        report(audioDiv, '聽力測驗：先播持續音、重播內容與速度完全相同、對照播放交替正解與我的答案、播放時暫停持續音', fails, count.c);
+      }, function (e) {
+        report(audioDiv, '聽力測驗聲音測試', ['無法執行：' + e.message], 1);
+      });
+    }).then(function () {
+      restoreData();
       status.textContent = '聲音測試完成';
       finish();
     });
@@ -820,7 +1386,7 @@
     o.className = 'summary ' + (totalFail ? 'fail' : 'pass');
     var waiting = document.getElementById('audio-run') && !document.getElementById('audio-run').disabled;
     o.textContent = totalFail ? '❌ 有 ' + totalFail + ' 組測試失敗'
-      : '✅ 全部 ' + totalPass + ' 組測試通過' + (waiting ? '（第 12 項聲音測試要按按鈕才會跑）' : '');
+      : '✅ 全部 ' + totalPass + ' 組測試通過' + (waiting ? '（第 13 項聲音測試要按按鈕才會跑）' : '');
   }
   asyncTests.reduce(function (p, fn) {
     return p.then(fn).catch(function (e) { totalFail++; out.insertAdjacentHTML('beforeend', '<p class="fail">❌ 測試執行錯誤：' + esc(e && e.message || e) + '</p>'); });

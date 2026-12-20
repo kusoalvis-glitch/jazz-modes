@@ -1,12 +1,13 @@
 /* ============================================================
    storage.js — 設定與進度存在 localStorage
    資料有版本號（schema），以後加欄位時會自動補上預設值。
-   第 2 版（抽籤、進度追蹤）與第 3 版（聽力測驗）的欄位已預留。
+   schema 1：第 1、2 版（第 2 版的抽籤、進度也是 schema 1，ear 欄位只是預留的空物件）
+   schema 2：第 3 版（聽力測驗作答紀錄、ii–V–I 設定）。舊資料會先 migrate 再逐欄驗證。
    ============================================================ */
 (function () {
   'use strict';
   var KEY = 'jazzModes';
-  var SCHEMA = 1;
+  var SCHEMA = 2;
 
   var DEFAULTS = {
     schema: SCHEMA,
@@ -26,6 +27,9 @@
       compareB: 'mixolydian',
       compareWhat: 'chord',   // chord | both
       drawKind: 'current',    // 抽籤方式：current 目前主音 | review 累積複習
+      earLevel: 1,            // 第 3 版：聽力測驗難度 1～4
+      earFormat: 'scale',     // 第 3 版：題目形式 scale 音階 | phrase 短句
+      iiviForm: '112',        // 第 3 版：ii–V–I 和弦長度 112（1–1–2 小節）| 224（2–2–4 小節）
       prefs: {                // 拼法與和弦偏好（傳給 theory.js）
         gbBase: 'sharp',
         forceOriginal: {},
@@ -37,8 +41,9 @@
     ui: { homeTipDismissed: false },
     progress: { unlocked: ['C'], checklist: {} },   // 第 2 版：進度追蹤
     draws: { history: [] },                          // 第 2 版：抽籤紀錄
-    ear: { stats: {}, confusions: {} }               // 第 3 版：聽力測驗
+    ear: { log: [] }          // 第 3 版：聽力測驗作答紀錄 [{ t, key, mode: 正解, choice: 我的答案, level, format }]，最多 500 筆
   };
+  var EAR_LOG_MAX = 500;
 
   /* ---------- 逐欄驗證：不合法的欄位只把那一欄換回預設值 ---------- */
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
@@ -73,8 +78,26 @@
     compareA: oneOf(MODE_IDS),
     compareB: oneOf(MODE_IDS),
     compareWhat: oneOf(['chord', 'both']),
-    drawKind: oneOf(['current', 'review'])
+    drawKind: oneOf(['current', 'review']),
+    earLevel: range(1, 4, true),
+    earFormat: oneOf(['scale', 'phrase']),
+    iiviForm: oneOf(['112', '224'])
   };
+
+  /* ---------- 舊版資料移轉 ----------
+     schema 1 → 2：ear 原本是預留的 { stats: {}, confusions: {} }（第 2 版從來沒寫進東西），
+     換成作答紀錄 { log: [] }。其他欄位格式沒變，新欄位由下面的逐欄驗證補上預設值。
+     回傳移轉前的版本號（給測試頁看）。 */
+  function migrate(d) {
+    var from = isNum(d.schema) ? d.schema : 1;
+    if (from < 2) {
+      if (isObj(d.ear)) {
+        var log = Array.isArray(d.ear.log) ? d.ear.log : [];
+        d.ear = { log: log };
+      }
+    }
+    return from;
+  }
 
   /* 傳入任何東西（可能是壞掉的資料），回傳一份每個欄位都合法的資料。
      fixed 會記下被換回預設值的欄位名稱（給測試頁看）。 */
@@ -82,6 +105,7 @@
     fixed = fixed || [];
     function fix(name) { fixed.push(name); }
     var d = isObj(raw) ? raw : (raw !== undefined && raw !== null && fix('(整筆資料)'), {});
+    lastMigratedFrom = isObj(raw) ? migrate(d) : null;
 
     if (!isObj(d.settings)) { if (d.settings !== undefined) fix('settings'); d.settings = copy(DEFAULTS.settings); }
     var s = d.settings, D = DEFAULTS.settings;
@@ -152,21 +176,29 @@
     if (d.draws.history.length !== before) fix('draws.history（移除 ' + (before - d.draws.history.length) + ' 筆壞掉的紀錄）');
     d.draws.history.forEach(function (h) { if (h.kind !== 'current' && h.kind !== 'review') h.kind = 'current'; });
     if (d.draws.history.length > 200) d.draws.history = d.draws.history.slice(-200);
-    // 第 3 版預留的欄位：先只檢查型別
-    d.ear = obj(d.ear, DEFAULTS.ear);
-    if (!isObj(d.ear.stats)) { fix('ear.stats'); d.ear.stats = {}; }
-    if (!isObj(d.ear.confusions)) { fix('ear.confusions'); d.ear.confusions = {}; }
+    // 第 3 版：聽力測驗作答紀錄。壞掉的項目移除，只保留最近 500 筆
+    if (!isObj(d.ear)) { if (d.ear !== undefined) fix('ear'); d.ear = copy(DEFAULTS.ear); }
+    if (!Array.isArray(d.ear.log)) { if (d.ear.log !== undefined) fix('ear.log'); d.ear.log = []; }
+    Object.keys(d.ear).forEach(function (k) { if (k !== 'log') { fix('ear.' + k); delete d.ear[k]; } });
+    var earBefore = d.ear.log.length;
+    d.ear.log = d.ear.log.filter(function (e) {
+      return isObj(e) && isNum(e.t) && KEY_IDS.indexOf(e.key) >= 0 && MODE_IDS.indexOf(e.mode) >= 0 && MODE_IDS.indexOf(e.choice) >= 0 &&
+        range(1, 4, true)(e.level) && (e.format === 'scale' || e.format === 'phrase');
+    });
+    if (d.ear.log.length !== earBefore) fix('ear.log（移除 ' + (earBefore - d.ear.log.length) + ' 筆壞掉的紀錄）');
+    if (d.ear.log.length > EAR_LOG_MAX) d.ear.log = d.ear.log.slice(-EAR_LOG_MAX);
 
     d.schema = SCHEMA;
     return d;
   }
 
-  var data, fixedFields = [];
+  var data, fixedFields = [], lastMigratedFrom = null, loadedFrom = null;
   function load() {
     var raw;
     try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) { raw = {}; fixedFields.push('(整筆資料)'); }
     try { data = sanitize(raw, fixedFields); }
     catch (e) { data = sanitize({}); fixedFields.push('(整筆資料)'); }
+    loadedFrom = lastMigratedFrom;     // 存檔原本的 schema（沒有存檔時是 null）
     return data;
   }
   /* 「資料有問題，點此重設」用：清掉全部資料 */
@@ -196,7 +228,8 @@
     requestPersist: requestPersist,
     sanitize: sanitize, resetAll: resetAll,
     get fixedFields() { return fixedFields.slice(); },
-    KEY: KEY,
+    get migratedFrom() { return loadedFrom; },
+    KEY: KEY, SCHEMA: SCHEMA,
     DEFAULTS: DEFAULTS
   };
 })();

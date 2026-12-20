@@ -49,15 +49,33 @@
       .then(function () { ui.padStatus = ''; fire('drone'); },
         function () { ui.padStatus = '音色載入失敗，請檢查網路後再試一次'; fire('drone'); throw new Error('pad'); });
   }
-  function droneToggle(force) {
+  function droneToggle(force, fromHold) {
     if (!JM.audio.ready) return;
     var want = force === undefined ? !JM.audio.drone.on : force;
+    if (!fromHold && held()) droneResume = false;     // 暫停期間使用者自己按了開關：以使用者的選擇為準
     if (!want) { JM.audio.droneStop(); fire('drone'); return; }
     if (JM.audio.drone.on) return;
     ensurePad().then(function () {
+      if (JM.audio.drone.on) return;
       JM.audio.droneStart(droneNotes(), S.droneTimbre, S.padType);
       fire('drone');
     }, function () {});
+  }
+  /* 第 3 版：ii–V–I 伴奏、聽力測驗播放時暫停持續音，結束後恢復原本的開關狀態。
+     先 hold 再開始播放；播放停止時 unhold。好幾個同時 hold 時，最後一個放開才恢復。 */
+  var droneHolds = {}, droneResume = false;
+  function held() { return Object.keys(droneHolds).length > 0; }
+  function droneHold(name) {
+    if (!held()) {
+      droneResume = !!(JM.audio.ready && JM.audio.drone.on);
+      if (droneResume) { JM.audio.droneStop(); fire('drone'); }
+    }
+    droneHolds[name] = true;
+  }
+  function droneUnhold(name) {
+    if (!droneHolds[name]) return;
+    delete droneHolds[name];
+    if (!held() && droneResume) { droneResume = false; droneToggle(true, true); }
   }
   function droneSetTimbre(timbre, padType) {
     S.droneTimbre = timbre; S.padType = padType; store.save();
@@ -261,7 +279,7 @@
   function buildTabs() {
     var tabs = $('#tabs');
     modules.forEach(function (m, i) {
-      if (m.version > 2) return;     // 第 3 版的模組先不顯示
+      if (m.version > 3) return;     // 還沒做好的模組先不顯示
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'tab tab-' + m.color; b.textContent = m.label; b.dataset.tab = m.id;
       b.setAttribute('role', 'tab');
@@ -393,6 +411,7 @@
   window.JM.app = {
     get settings() { return S; }, setKey: setKey, setMode: setMode, setPrefs: setPrefs, on: on, fire: fire, keyLabel: keyLabel,
     droneToggle: droneToggle, droneSetTimbre: droneSetTimbre, droneRefreshNotes: droneRefreshNotes, droneNotes: droneNotes,
+    droneHold: droneHold, droneUnhold: droneUnhold, get droneHeld() { return held(); },
     get current() { return current; }, show: show, esc: esc, $: $, $$: $$
   };
   window.JM.ui = ui;

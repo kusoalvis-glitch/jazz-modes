@@ -10,7 +10,7 @@ body {
 }
 .topbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-width: 0; }
 .tabs { display: flex; align-items: flex-end; gap: 6px; height: 100%; }
-.eraser { margin-bottom: 4px; font-size: 18px; padding: 0 14px; }
+.eraser { margin-bottom: 4px; font-size: 18px; padding: 0 14px; white-space: nowrap; flex: none; }
 
 #pages { position: relative; min-height: 0; border-top: 2px solid rgba(43, 43, 51, 0.35); }
 .page { display: none; position: absolute; inset: 0; grid-template-rows: 1fr auto; }
@@ -166,6 +166,50 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .dh-time { font-size: 15px; color: var(--ink-soft); }
 .dh-kind { font-size: 15px; color: var(--ink-soft); text-align: right; }
 .dh-empty { color: var(--ink-soft); }
+
+/* ---------- 第 3 版：聽力測驗 ---------- */
+.w-quiz { width: 470px; }
+.w-ear-set { width: 466px; }
+.w-ear-stats { width: 466px; }
+.w-ear-kb { width: 470px; }
+.ear-levels .btn { font-size: 18px; padding: 0 6px; }
+.ear-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 6px; }
+.ear-opts.n2 { grid-template-columns: repeat(2, 1fr); }
+.ear-opts.n4 { grid-template-columns: repeat(2, 1fr); }
+.btn.ear-opt { font-size: 21px; padding: 0 8px; min-height: 56px; }
+.btn.ear-opt.correct { background: var(--st-mint); }
+.btn.ear-opt.wrong { background: var(--st-pink); }
+.btn.ear-opt.target { outline: 3px dashed var(--pen-red); outline-offset: 2px; }
+.ear-result { min-height: 30px; }
+.ear-result.ok { color: var(--pen-blue); font-size: 26px; }
+.ear-matrix { border-collapse: collapse; width: 100%; font-size: 16px; text-align: center; }
+.ear-matrix th, .ear-matrix td { border: 1px solid rgba(43, 43, 51, 0.25); padding: 0 3px; height: 21px; line-height: 1.1; }
+.ear-matrix th { font-weight: normal; color: var(--ink-soft); font-size: 14px; }
+.ear-matrix .em-row { text-align: left; color: var(--ink); font-size: 15px; white-space: nowrap; }
+.ear-matrix .em-corner { font-size: 12px; white-space: nowrap; }
+.ear-matrix .em-diag { background: rgba(163, 228, 193, 0.45); }
+.ear-matrix .em-miss { color: var(--pen-red); font-weight: bold; }
+.ear-matrix .em-rate { font-size: 14px; white-space: nowrap; text-align: right; }
+.ear-top { margin: 6px 0 0; padding-left: 22px; font-size: 16px; line-height: 1.45; }
+.ear-top-d { font-size: 13px; color: var(--ink-soft); }
+.ear-top-empty { color: var(--ink-soft); list-style: none; margin-left: -22px; }
+
+/* ---------- 第 3 版：ii–V–I ---------- */
+.w-prog { width: 560px; }
+.w-iivi-now { width: 400px; }
+.w-iivi-set { width: 400px; }
+.w-iivi-kb { width: 560px; }
+.iivi-prog { display: flex; align-items: center; gap: 6px; }
+.iivi-step { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: 8px 4px 10px 3px; border: 2px solid transparent; }
+.iivi-step.on { background: var(--hl-yellow); border-color: var(--ink); }
+.iivi-roman { font-size: 16px; color: var(--ink-soft); }
+.iivi-sym { font-size: 30px; line-height: 1.1; }
+.iivi-mode { font-size: 16px; }
+.iivi-bars { font-size: 13px; color: var(--ink-soft); }
+.iivi-sep { font-size: 22px; color: var(--ink-soft); }
+.iivi-now { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.iivi-now .title { font-size: 52px; }
+.iivi-arrow { font-size: 30px; }
 
 /* 確認便利貼 */
 .confirm-note { z-index: 1; }

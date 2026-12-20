@@ -18,7 +18,8 @@
   };
 
   var ready = false, pianoBuffers = {};
-  var droneBus, demoBus, clickBus, pianoDrone, pianoDemo, pianoClick;
+  var COMP_RELEASE = 0.1;     // ii–V–I 伴奏放開琴鍵後的淡出時間（秒）
+  var droneBus, demoBus, clickBus, pianoDrone, pianoDemo, pianoClick, pianoBack, pianoComp;
   var transport, draw;
   var listeners = [];
   var api;      // 對外的物件（測試頁會掛 debug 函式上來）
@@ -74,6 +75,9 @@
       pianoDrone = new Tone.Sampler({ urls: pianoBuffers, release: 1.2 }).connect(droneBus);
       pianoDemo = new Tone.Sampler({ urls: pianoBuffers, release: 0.9 }).connect(demoBus);
       pianoClick = new Tone.Sampler({ urls: pianoBuffers, release: 0.12 }).connect(clickBus);
+      // 第 3 版：聽力測驗題目裡的持續音（跟著持續音音量）、ii–V–I 伴奏（釋放很短，換和弦時不拖尾）
+      pianoBack = new Tone.Sampler({ urls: pianoBuffers, release: 1.2 }).connect(droneBus);
+      pianoComp = new Tone.Sampler({ urls: pianoBuffers, release: COMP_RELEASE }).connect(demoBus);
       transport.start('+0.05');
       ready = true;
       // iPad 從背景回來時，聲音可能被暫停，點一下畫面就恢復
@@ -89,7 +93,9 @@
     if (demoBus) demoBus.gain.rampTo(curve(v), 0.1);
     if (clickBus) clickBus.gain.rampTo(curve(v) * 0.8, 0.1);
   }
-  function setBpm(bpm) { if (transport) transport.bpm.rampTo(bpm, 0.05); }
+  /* 聽力測驗播放題目時，速度固定在出題當下的速度（重播才會完全一樣），這段期間改速度要等播完才套用 */
+  var bpmOverride = false;
+  function setBpm(bpm) { if (transport && !bpmOverride) transport.bpm.rampTo(bpm, 0.05); }
 
   /* ============================================================
      墊底音色
@@ -424,12 +430,18 @@
      所以就算主執行緒忙碌、回呼重複或亂序，n 也不會錯：重複的、比上一次舊的都會被忽略。
      回傳 false 代表結束。 */
   var seq = null, seqName = null, seqStopHandlers = [], seqGen = 0;
-  function startSequence(name, subdiv, cb, onStop) {
+  /* fixedBpm（可省略）：這段播放固定用這個速度，停止後回到全域速度 */
+  function startSequence(name, subdiv, cb, onStop, fixedBpm) {
     stopSequence();
     var gen = ++seqGen;
     // 先完整停下來、歸零，再用明確的時間點重新開始（不在運轉中立刻 stop/start）
     transport.stop();
     transport.position = 0;
+    if (fixedBpm) {
+      bpmOverride = true;
+      transport.bpm.cancelScheduledValues(0);
+      transport.bpm.value = fixedBpm;
+    }
     var t0 = Tone.now() + 0.1;
     var subTicks = Tone.Time(subdiv).toTicks();
     var last = -1, finished = false;
@@ -459,15 +471,26 @@
     seqGen++;
     seq.dispose(); seq = null;
     var name = seqName; seqName = null;
-    pianoDemo.releaseAll(Tone.now() + 0.05);
+    var now = Tone.now() + 0.05;
+    pianoDemo.releaseAll(now);
+    pianoBack.releaseAll(now);
+    pianoComp.releaseAll(now);
+    if (bpmOverride) {
+      bpmOverride = false;
+      transport.bpm.cancelScheduledValues(0);
+      transport.bpm.value = JM.store.settings.bpm;
+    }
     draw.cancel(0);
     var hs = seqStopHandlers; seqStopHandlers = [];
     hs.forEach(function (fn) { fn(name); });
     emit();
   }
 
-  function playNotes(midis, durSec, time, vel) {
-    pianoDemo.triggerAttackRelease(midis.map(nm), durSec, time, vel || 0.7);
+  /* voice：'demo'（預設，示範音量）、'back'（題目裡的持續音，持續音音量）、'comp'（ii–V–I 伴奏，示範音量、釋放短） */
+  function playNotes(midis, durSec, time, vel, voice) {
+    var s = voice === 'back' ? pianoBack : voice === 'comp' ? pianoComp : pianoDemo;
+    s.triggerAttackRelease(midis.map(nm), durSec, time, vel || 0.7);
+    if (api.noteDebug) api.noteDebug({ seq: seqName, voice: voice || 'demo', midis: midis.slice(), time: time, dur: durSec });
   }
   function chordNow(midis) {
     var t = Tone.now() + 0.03;
@@ -493,6 +516,8 @@
     onActivity: onActivity, PAD_FILES: PAD_FILES,
     padRender: padRender, padPeriod: padPeriod, PAD: PAD, voicePlan: voicePlan,
     get pianoLoaded() { return Object.keys(pianoBuffers).length + '/' + PIANO_FILES.length; },
-    debug: null
+    get bpmNow() { return transport ? transport.bpm.value : 0; },
+    COMP_RELEASE: COMP_RELEASE,
+    debug: null, noteDebug: null
   };
 })();
