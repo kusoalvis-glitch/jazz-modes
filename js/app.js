@@ -270,16 +270,26 @@
 
   /* ---------- 開始畫面 ---------- */
   function startScreen() {
-    var ov = $('#start'), bar = $('#start-bar'), txt = $('#start-txt'), btn = $('#start-btn');
-    JM.audio.init(function (d, n) {
-      bar.style.transform = 'scaleX(' + (d / n) + ')';
-      txt.textContent = '鋼琴音色載入中 ' + d + '／' + n;
-    }).then(function () {
-      txt.textContent = '鋼琴音色準備好了';
-      btn.disabled = false;
-    }, function () {
-      txt.textContent = '音色載入失敗：請檢查網路後重新整理頁面';
-    });
+    var ov = $('#start'), bar = $('#start-bar'), txt = $('#start-txt'), btn = $('#start-btn'), retry = $('#start-retry');
+    function load() {
+      retry.classList.add('hidden');
+      txt.classList.remove('pen-red');
+      txt.textContent = '鋼琴音色載入中…';
+      JM.audio.init(function (d, n) {
+        bar.style.transform = 'scaleX(' + (d / n) + ')';
+        txt.textContent = '鋼琴音色載入中 ' + d + '／' + n;
+      }).then(function () {
+        txt.textContent = '鋼琴音色準備好了';
+        btn.disabled = false;
+      }, function () {
+        // 失敗後不再更新進度（audio.js 已停止回報），顯示重新載入按鈕；重試只會補下載缺的檔案
+        txt.classList.add('pen-red');
+        txt.textContent = '音色載入失敗：請檢查網路後按「重新載入」';
+        retry.classList.remove('hidden');
+      });
+    }
+    retry.addEventListener('click', load);
+    load();
     btn.addEventListener('click', function () {
       btn.disabled = true;
       JM.audio.start().then(function () {
@@ -334,13 +344,15 @@
 
   /* 給 tests.html 的缺字掃描用：程式執行時才會出現的字串 */
   function uiStrings() {
-    var out = [ui.padStatus, '音色載入中 0／0', '音色載入失敗，請檢查網路後再試一次'];
+    var out = [ui.padStatus, '音色載入中 0／0', '音色載入失敗，請檢查網路後再試一次', '鋼琴音色載入中 0／0',
+      '音色載入失敗：請檢查網路後按「重新載入」', '鋼琴音色準備好了'];
     modules.forEach(function (m) { if (m.strings) out = out.concat(m.strings()); });
     return out;
   }
 
   /* ---------- 啟動 ---------- */
   function boot() {
+    if (/[?&]failboot=1/.test(location.search)) throw new Error('測試用：模擬啟動失敗');
     buildTabs();
     show(modules[0].id);
     startScreen();

@@ -95,6 +95,8 @@
         var midis = T.scaleMidi(info, 4);
         var notes = midis.concat(midis.slice(0, 7).reverse());    // 上行 8 個音＋下行 7 個音
         AU.startSequence('demo', '8n', function (time, n) {
+          // n 由時間換算而來（第幾個八分音符），重複或亂序的回呼已在 startSequence 濾掉
+          if (n >= notes.length) return false;
           var m = notes[n];
           var dur = AU.sec('8n');
           AU.playNotes([m], dur * 0.95, time, n === 0 || n === 7 ? 0.8 : 0.68);

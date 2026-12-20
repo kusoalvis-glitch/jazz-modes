@@ -39,21 +39,119 @@
     ear: { stats: {}, confusions: {} }               // 第 3 版：聽力測驗
   };
 
-  function merge(target, defaults) {
-    Object.keys(defaults).forEach(function (k) {
-      var d = defaults[k];
-      if (target[k] === undefined) target[k] = JSON.parse(JSON.stringify(d));
-      else if (d && typeof d === 'object' && !Array.isArray(d) && typeof target[k] === 'object') merge(target[k], d);
+  /* ---------- 逐欄驗證：不合法的欄位只把那一欄換回預設值 ---------- */
+  function copy(v) { return JSON.parse(JSON.stringify(v)); }
+  function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function obj(v, d) { return isObj(v) ? v : copy(d); }
+
+  var T = (window.JM && window.JM.theory) || null;
+  var KEY_IDS = T ? T.KEYS.map(function (k) { return k.id; }) : ['C', 'G', 'D', 'F', 'Bb', 'Eb', 'A', 'Ab', 'E', 'Db', 'B', 'Gb'];
+  var MODE_IDS = T ? T.MODES.map(function (m) { return m.id; }) : ['ionian', 'mixolydian', 'dorian', 'aeolian', 'harmonic', 'melodic'];
+  var MODE_CHORDS = {};
+  if (T) T.MODES.forEach(function (m) { MODE_CHORDS[m.id] = m.chords; });
+  else MODE_CHORDS = { dorian: ['m7', 'm6'], melodic: ['m6', 'm(maj7)'] };
+
+  /* 每個欄位的規則：回傳 true 代表合法 */
+  function oneOf(list) { return function (v) { return list.indexOf(v) >= 0; }; }
+  function range(min, max, integer) {
+    return function (v) { return isNum(v) && v >= min && v <= max && (!integer || Math.round(v) === v); };
+  }
+  var SETTING_RULES = {
+    key: oneOf(KEY_IDS),
+    mode: oneOf(MODE_IDS),
+    bpm: range(40, 200, true),
+    droneOctave: range(2, 4, true),
+    droneTimbre: oneOf(['piano', 'pad']),
+    padType: oneOf(['harmonium', 'organ']),
+    droneVol: range(0, 1),
+    demoVol: range(0, 1),
+    metronome: function (v) { return typeof v === 'boolean'; },
+    barsPerMode: range(1, 16, true),
+    direction: oneOf([1, -1]),
+    compareA: oneOf(MODE_IDS),
+    compareB: oneOf(MODE_IDS),
+    compareWhat: oneOf(['chord', 'both'])
+  };
+
+  /* 傳入任何東西（可能是壞掉的資料），回傳一份每個欄位都合法的資料。
+     fixed 會記下被換回預設值的欄位名稱（給測試頁看）。 */
+  function sanitize(raw, fixed) {
+    fixed = fixed || [];
+    function fix(name) { fixed.push(name); }
+    var d = isObj(raw) ? raw : (raw !== undefined && raw !== null && fix('(整筆資料)'), {});
+
+    if (!isObj(d.settings)) { if (d.settings !== undefined) fix('settings'); d.settings = copy(DEFAULTS.settings); }
+    var s = d.settings, D = DEFAULTS.settings;
+    Object.keys(SETTING_RULES).forEach(function (k) {
+      if (!SETTING_RULES[k](s[k])) { if (s[k] !== undefined) fix('settings.' + k); s[k] = copy(D[k]); }
     });
-    return target;
+
+    if (!isObj(s.prefs)) { if (s.prefs !== undefined) fix('settings.prefs'); s.prefs = copy(D.prefs); }
+    var p = s.prefs;
+    if (!oneOf(['sharp', 'flat'])(p.gbBase)) { if (p.gbBase !== undefined) fix('prefs.gbBase'); p.gbBase = D.prefs.gbBase; }
+    if (!isObj(p.forceOriginal)) { if (p.forceOriginal !== undefined) fix('prefs.forceOriginal'); p.forceOriginal = {}; }
+    Object.keys(p.forceOriginal).forEach(function (k) {
+      if (KEY_IDS.indexOf(k) < 0 || typeof p.forceOriginal[k] !== 'boolean') { fix('prefs.forceOriginal.' + k); delete p.forceOriginal[k]; }
+    });
+    if (!isObj(p.chords)) { if (p.chords !== undefined) fix('prefs.chords'); p.chords = copy(D.prefs.chords); }
+    Object.keys(D.prefs.chords).forEach(function (m) {
+      if ((MODE_CHORDS[m] || []).indexOf(p.chords[m]) < 0) { if (p.chords[m] !== undefined) fix('prefs.chords.' + m); p.chords[m] = D.prefs.chords[m]; }
+    });
+    Object.keys(p.chords).forEach(function (m) {
+      if (!(m in D.prefs.chords)) { fix('prefs.chords.' + m); delete p.chords[m]; }
+    });
+
+    // 便利貼位置：{ tabId: { itemId: {x, y} } }，x、y 是百分比
+    if (!isObj(d.layout)) { if (d.layout !== undefined) fix('layout'); d.layout = {}; }
+    Object.keys(d.layout).forEach(function (tab) {
+      var t = d.layout[tab];
+      if (!isObj(t)) { fix('layout.' + tab); delete d.layout[tab]; return; }
+      Object.keys(t).forEach(function (id) {
+        var pos = t[id];
+        if (!isObj(pos) || !isNum(pos.x) || !isNum(pos.y) || pos.x < -50 || pos.x > 150 || pos.y < -50 || pos.y > 150) {
+          fix('layout.' + tab + '.' + id); delete t[id];
+        }
+      });
+    });
+    // 傾斜角度：{ 'tab.item': 度數 }
+    if (!isObj(d.tilt)) { if (d.tilt !== undefined) fix('tilt'); d.tilt = {}; }
+    Object.keys(d.tilt).forEach(function (k) {
+      if (!isNum(d.tilt[k]) || Math.abs(d.tilt[k]) > 10) { fix('tilt.' + k); delete d.tilt[k]; }
+    });
+
+    if (!isObj(d.ui)) { if (d.ui !== undefined) fix('ui'); d.ui = copy(DEFAULTS.ui); }
+    if (typeof d.ui.homeTipDismissed !== 'boolean') { if (d.ui.homeTipDismissed !== undefined) fix('ui.homeTipDismissed'); d.ui.homeTipDismissed = false; }
+
+    // 第 2、3 版預留的欄位：先只檢查型別
+    d.progress = obj(d.progress, DEFAULTS.progress);
+    if (!Array.isArray(d.progress.unlocked)) { fix('progress.unlocked'); d.progress.unlocked = copy(DEFAULTS.progress.unlocked); }
+    d.progress.unlocked = d.progress.unlocked.filter(function (k) { return KEY_IDS.indexOf(k) >= 0; });
+    if (!d.progress.unlocked.length) d.progress.unlocked = copy(DEFAULTS.progress.unlocked);
+    if (!isObj(d.progress.checklist)) { fix('progress.checklist'); d.progress.checklist = {}; }
+    d.draws = obj(d.draws, DEFAULTS.draws);
+    if (!Array.isArray(d.draws.history)) { fix('draws.history'); d.draws.history = []; }
+    if (d.draws.history.length > 200) d.draws.history = d.draws.history.slice(-200);   // 只保留最近 200 筆
+    d.ear = obj(d.ear, DEFAULTS.ear);
+    if (!isObj(d.ear.stats)) { fix('ear.stats'); d.ear.stats = {}; }
+    if (!isObj(d.ear.confusions)) { fix('ear.confusions'); d.ear.confusions = {}; }
+
+    d.schema = SCHEMA;
+    return d;
   }
 
-  var data;
+  var data, fixedFields = [];
   function load() {
-    try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { data = {}; }
-    merge(data, DEFAULTS);
-    data.schema = SCHEMA;
+    var raw;
+    try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) { raw = {}; fixedFields.push('(整筆資料)'); }
+    try { data = sanitize(raw, fixedFields); }
+    catch (e) { data = sanitize({}); fixedFields.push('(整筆資料)'); }
     return data;
+  }
+  /* 「資料有問題，點此重設」用：清掉全部資料 */
+  function resetAll() {
+    clearTimeout(timer);
+    try { localStorage.removeItem(KEY); } catch (e) {}
   }
   var timer = null;
   function save() {
@@ -75,6 +173,9 @@
     get settings() { return data.settings; },
     save: save,
     requestPersist: requestPersist,
+    sanitize: sanitize, resetAll: resetAll,
+    get fixedFields() { return fixedFields.slice(); },
+    KEY: KEY,
     DEFAULTS: DEFAULTS
   };
 })();

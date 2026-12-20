@@ -94,12 +94,18 @@
         if (!AU.ready) return;
         if (running()) { AU.stopSequence(); return; }
         cur = S.mode; barInMode = 0;
+        var lastBar = -1;
         AU.startSequence('cycle', '4n', function (time, n) {
-          var b = n % 4;
-          var changed = false;
-          if (b === 0 && n > 0) {
-            barInMode++;
-            if (barInMode >= S.barsPerMode) { barInMode = 0; cur = T.cycleNeighbor(cur, S.direction); changed = true; }
+          // n 是由這一拍的時間換算出來的「第幾拍」（從 0 開始），不是自己數的
+          var bar = Math.floor(n / 4), b = n % 4;
+          if (bar > lastBar) {
+            if (lastBar >= 0) {
+              for (var k = lastBar; k < bar; k++) {
+                barInMode++;
+                if (barInMode >= S.barsPerMode) { barInMode = 0; cur = T.cycleNeighbor(cur, S.direction); }
+              }
+            }
+            lastBar = bar;
           }
           if (S.metronome) AU.click(time, b === 0);
           if (b === 0 && barInMode === 0) {

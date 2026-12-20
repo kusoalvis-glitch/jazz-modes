@@ -101,6 +101,7 @@
         if (AU.sequenceName === 'compare') { AU.stopSequence(); return; }
         var segLen = 0, seg = -1, startN = 0;
         AU.startSequence('compare', '8n', function (time, n) {
+          // n 由時間換算而來（第幾個八分音符），重複或亂序的回呼已在 startSequence 濾掉
           // 每段開頭才決定這段的長度，中途改「只播和弦／和弦＋音階」會在下一段生效
           if (n >= segLen) { seg++; startN = n; segLen = n + (S.compareWhat === 'both' ? 16 : 8); }
           var pos = n - startN;

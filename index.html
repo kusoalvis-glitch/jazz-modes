@@ -40,6 +40,7 @@
       <p class="sub">平行調式 · 每次只改一個音</p>
       <div class="progress"><div id="start-bar" class="progress-bar"></div></div>
       <p id="start-txt" class="small-note">鋼琴音色載入中…</p>
+      <button type="button" id="start-retry" class="btn sticker retry-btn hidden">重新載入</button>
       <button type="button" id="start-btn" class="btn sticker big start-btn" disabled><span class="ico play"></span>開始</button>
       <p class="small-note">沒有聲音的話：請把 iPad 音量調大，並確認沒有開啟靜音。</p>
     </div>
@@ -82,6 +83,32 @@
 <script src="js/modules/compare.js"></script>
 <script src="js/modules/cycle.js"></script>
 <!-- 第 2 版：js/modules/draw.js、js/modules/progress.js　第 3 版：js/modules/ear.js、js/modules/iiVI.js -->
-<script>JM.boot();</script>
+<!-- 啟動失敗時才出現：清掉資料後重新開啟 -->
+<div id="boot-error" class="overlay soft hidden" style="z-index:3000">
+  <button type="button" class="paper sticky pink tip-note boot-error-note">
+    <span class="glue-fake"></span>
+    <span class="content">
+      <span class="tip-big" style="display:block">資料有問題，點此重設</span>
+      <span class="small-note" style="display:block">會清除練習設定與便利貼位置，然後重新開啟。</span>
+    </span>
+  </button>
+</div>
+<script>
+(function () {
+  function showBootError(e) {
+    if (window.console) console.error('啟動失敗', e);
+    var box = document.getElementById('boot-error');
+    box.classList.remove('hidden');
+    box.querySelector('button').onclick = function () {
+      try { if (window.JM && JM.store && JM.store.resetAll) JM.store.resetAll(); else localStorage.removeItem('jazzModes'); } catch (err) {}
+      location.reload();
+    };
+  }
+  try {
+    if (!window.JM || !JM.boot) throw new Error('程式沒有完整載入');
+    JM.boot();
+  } catch (e) { showBootError(e); }
+})();
+</script>
 </body>
 </html>

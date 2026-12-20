@@ -113,6 +113,9 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .start-btn { margin: 10px 0 8px; min-width: 220px; }
 .tip-note { width: 470px; transform: rotate(-1.5deg); padding: 34px 28px 22px; text-align: center; }
 .tip-big { font-size: 28px; margin: 0 0 8px; line-height: 1.35; }
+.boot-error-note { font-family: var(--f-ui); color: var(--ink); border: none; cursor: pointer; min-height: 120px; }
+.boot-error-note .tip-big { color: var(--pen-red); }
+.retry-btn { margin: 6px 0 4px; }
 .update-note {
   position: fixed; right: 210px; top: 6px; z-index: 1200; transform: rotate(-2deg);
   font-family: var(--f-ui); font-size: 22px; color: var(--ink); border: none; min-height: 64px;
